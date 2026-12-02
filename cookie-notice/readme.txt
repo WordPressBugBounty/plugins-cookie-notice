@@ -4,7 +4,7 @@ Tags: gdpr, compliance, cookies, privacy, google consent mode
 Requires at least: 4.9.6
 Requires PHP: 7.4
 Tested up to: 7.1.5
-Stable tag: 3.1.21
+Stable tag: 3.1.22
 License: MIT License
 License URI: http://opensource.org/licenses/MIT
 
@@ -171,6 +171,17 @@ Yes. Point an MCP-capable assistant (Claude Code, Cursor, and others) at https:/
 4. Cookie Compliance settings
 
 == Changelog ==
+
+= 3.1.22 =
+* New: In the new interface, on connected Professional sites with the New engine, the "Your banner" panel now shows your country settings from the dashboard: Managed or Manual, and in Manual, which countries you set to Opt-in, Opt-out or No banner.
+* New: The classic settings screen now offers the switch to the new interface in a notice at the top, with the same confirmation step. You can dismiss it.
+* New: The new interface is ready for translation on translate.wordpress.org. Language packs arrive as translators complete them.
+* New: At checkout in the new interface, a link opens the dashboard so you can pay with PayPal or Stripe.
+* Fix: On connected sites, saving in the plugin now keeps the laws and the privacy policy address you set in the dashboard. It sends only the laws you changed, and the new interface fills in the privacy policy address only while Sync with WordPress Privacy Page is on.
+* Fix: Accounts created from the new interface now use your site's language.
+* Fix: In the new interface, an empty privacy link text now uses the default "Privacy policy" label.
+* Fix: In the new interface, the terms line at checkout now shows with correct spacing, and saving the banner position confirms with "✓ Saved".
+* Tweak: Clearer help for Excluded Script Handles, and, in the new interface, for how Google Consent Mode lets Google tags load before the visitor's choice.
 
 = 3.1.21 =
 * New: Sites on the Free plan can now choose the Popup banner position, along with the other positions.

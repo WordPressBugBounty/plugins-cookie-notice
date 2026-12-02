@@ -315,6 +315,12 @@
 					formData[x.name] = x.value;
 			} );
 
+			// the laws form: the laws it showed when it loaded ( each box's initial state ), so the
+			// server applies only the laws changed here — an untick is sent as false, and a law
+			// changed in the dashboard meanwhile is kept
+			if ( formAction === 'configure' )
+				formData.cn_laws_baseline = $( form[0] ).find( 'input[name="cn_laws"]' ).filter( function() { return this.defaultChecked; } ).map( function() { return this.value; } ).get().join( ',' );
+
 			// network area?
 			if ( cnWelcomeArgs.network === '1' )
 				formData.cn_network = 1;

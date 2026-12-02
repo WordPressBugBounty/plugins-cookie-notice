@@ -1657,8 +1657,11 @@ class Cookie_Notice_React_Admin_Ajax {
 		if ( isset( $_POST['see_more_opt'] ) && is_array( $_POST['see_more_opt'] ) ) {
 			$raw = wp_unslash( $_POST['see_more_opt'] );
 
+			// Nothing left after cleaning → the default text, as legacy does (validate_options):
+			// an empty text would print an unlabelled privacy policy button on the plugin's notice.
 			if ( isset( $raw['text'] ) ) {
-				$changes['see_more_opt']['text'] = sanitize_text_field( $raw['text'] );
+				$text = sanitize_text_field( $raw['text'] );
+				$changes['see_more_opt']['text'] = $text === '' ? $cn->defaults['general']['see_more_opt']['text'] : $text;
 			}
 
 			if ( isset( $raw['link_type'] ) ) {

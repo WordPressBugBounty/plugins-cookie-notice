@@ -60,6 +60,7 @@ class Cookie_Notice_Settings {
 		add_action( 'admin_print_styles', [ $this, 'admin_print_styles' ] );
 		add_action( 'wp_ajax_cn_purge_cache', [ $this, 'ajax_purge_cache' ] );
 		add_action( 'wp_ajax_cn-get-group-rules-values', [ $this, 'get_group_rule_values' ] );
+		add_action( 'wp_ajax_cn_dismiss_switch_offer', [ $this, 'ajax_dismiss_switch_offer' ] );
 		add_action( 'admin_notices', [ $this, 'settings_errors' ] );
 		add_action( 'network_admin_notices', [ $this, 'settings_errors' ] );
 	}
@@ -509,6 +510,8 @@ class Cookie_Notice_Settings {
 		$tab = $this->current_tab;
 
 		if ( $ui_mode === 'legacy' ) {
+			echo $this->switch_offer_notice();
+
 			$base_url = $cn->is_network_admin()
 				? network_admin_url( 'admin.php?page=cookie-notice' )
 				: admin_url( 'admin.php?page=cookie-notice' );
@@ -737,7 +740,7 @@ class Cookie_Notice_Settings {
 	}
 
 	/**
-	 * The legacy sidebar's "new admin" card: a link to the confirmed switch to React.
+	 * The legacy sidebar's "new interface" card: a link to the confirmed switch to React.
 	 *
 	 * Shown on the legacy screen only, and only to a viewer who may switch the row the page
 	 * renders from — the same predicate maybe_switch_ui_mode() enforces. cn_confirm=1 makes
@@ -751,19 +754,69 @@ class Cookie_Notice_Settings {
 		if ( $cn->options['general']['ui_mode'] !== 'legacy' || ! $cn->can_switch_ui_mode() )
 			return '';
 
-		$base = $cn->is_network_admin() ? network_admin_url( 'admin.php?page=cookie-notice' ) : admin_url( 'admin.php?page=cookie-notice' );
-		$url  = add_query_arg( [ 'ui_mode' => 'react', 'cn_confirm' => '1' ], $base );
-
 		return '
 			<div class="cookie-notice-credits cn-switch-admin">
 				<div class="inside">
 					<div class="inner">
-						<h2>' . esc_html__( 'A new admin interface is available', 'cookie-notice' ) . '</h2>
+						<h2>' . esc_html__( 'A new interface is available', 'cookie-notice' ) . '</h2>
 						<p>' . esc_html__( 'The same settings, connection and banner, in a new layout.', 'cookie-notice' ) . '</p>
-						<p><a href="' . esc_url( $url ) . '" class="button button-primary">' . esc_html__( 'Switch to the new interface', 'cookie-notice' ) . '</a></p>
+						<p><a href="' . esc_url( $this->switch_to_react_url() ) . '" class="button button-primary">' . esc_html__( 'Switch to the new interface', 'cookie-notice' ) . '</a></p>
 					</div>
 				</div>
 			</div>';
+	}
+
+	/**
+	 * The legacy screen's notice that offers the switch to React. It has the same gate and
+	 * link as switch_to_react_card(), and it stays hidden after this user dismisses it
+	 * (ajax_dismiss_switch_offer()). The link opens the confirmation page. The click does
+	 * not switch. `inline`: options_page() prints it right under the page title, and core's
+	 * common.js does not move it.
+	 *
+	 * @return string
+	 */
+	public function switch_offer_notice() {
+		$cn = Cookie_Notice();
+
+		if ( $cn->options['general']['ui_mode'] !== 'legacy' || ! $cn->can_switch_ui_mode() || get_user_meta( get_current_user_id(), 'cn_switch_offer_dismissed', true ) )
+			return '';
+
+		return '
+			<div class="notice notice-info is-dismissible inline cn-switch-offer" data-nonce="' . esc_attr( wp_create_nonce( 'cn_dismiss_switch_offer' ) ) . '">
+				<p><strong>' . esc_html__( 'A new interface is available', 'cookie-notice' ) . '</strong> ' . esc_html__( 'The same settings, connection and banner, in a new layout.', 'cookie-notice' ) . '</p>
+				<p><a href="' . esc_url( $this->switch_to_react_url() ) . '" class="button button-primary">' . esc_html__( 'Switch to the new interface', 'cookie-notice' ) . '</a></p>
+			</div>';
+	}
+
+	/**
+	 * Dismiss the switch notice for the current user. This is a per-user preference: it
+	 * writes user meta and no option row. Only a viewer who may switch can dismiss it.
+	 *
+	 * @return void
+	 */
+	public function ajax_dismiss_switch_offer() {
+		if ( ! Cookie_Notice()->can_switch_ui_mode() )
+			wp_send_json_error( [ 'error' => 'Insufficient permissions.' ], 403 );
+
+		if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['nonce'] ) ), 'cn_dismiss_switch_offer' ) )
+			wp_send_json_error( [ 'error' => 'Invalid nonce.' ], 403 );
+
+		update_user_meta( get_current_user_id(), 'cn_switch_offer_dismissed', 1 );
+
+		wp_send_json_success();
+	}
+
+	/**
+	 * The confirmed switch to React, on the plugin page this screen renders from.
+	 * cn_confirm=1 makes the link open the confirmation page also under CN_DEV_MODE
+	 * (Cookie_Notice::maybe_switch_ui_mode()).
+	 *
+	 * @return string
+	 */
+	private function switch_to_react_url() {
+		$base = Cookie_Notice()->is_network_admin() ? network_admin_url( 'admin.php?page=cookie-notice' ) : admin_url( 'admin.php?page=cookie-notice' );
+
+		return add_query_arg( [ 'ui_mode' => 'react', 'cn_confirm' => '1' ], $base );
 	}
 
 	/**
@@ -1447,7 +1500,7 @@ class Cookie_Notice_Settings {
 			<textarea name="cookie_notice_options[excluded_handles]" class="large-text" rows="4" cols="50" placeholder="elementor-frontend&#10;my-analytics-init">'
 				. esc_textarea( $value ) .
 			'</textarea>
-			<p class="description">' . esc_html__( 'Enter WordPress script handles to exclude from autoblocking, one per line. These scripts will be marked as Essential (Category 1) so they are never blocked.', 'cookie-notice' ) . '</p>
+			<p class="description">' . esc_html__( 'Enter WordPress script handles, one per line. A handle is the name a plugin or theme registers its script under (for example elementor-frontend), not a web address or file name. The script file loaded under that handle is marked as Essential (Category 1) and never blocked. Inline code, including code a plugin attaches to a handle or prints directly into the page, is not covered.', 'cookie-notice' ) . '</p>
 		</div>';
 	}
 
@@ -3172,9 +3225,10 @@ class Cookie_Notice_Settings {
 					true
 				);
 
-				// Point WordPress at the JSON translation files for this handle. Core looks for
-				// languages/cookie-notice-<locale>-<md5 of the bundle's relative path>.json,
-				// generated by `wp i18n make-json` at release time from the .po files.
+				// Point WordPress at the JSON translations for this handle: core looks for
+				// cookie-notice-<locale>-<md5 of 'assets/react-admin/cn-admin-react.js'>.json.
+				// No JSON ships with the plugin. The language packs from translate.wordpress.org
+				// carry it; they extract from the shipped bundle (see vite.config.js).
 				wp_set_script_translations(
 					Cookie_Notice::REACT_ADMIN_HANDLE,
 					'cookie-notice',

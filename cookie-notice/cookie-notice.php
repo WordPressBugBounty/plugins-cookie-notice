@@ -2,7 +2,7 @@
 /*
 Plugin Name: Cookie Compliance for WordPress – Cookie Consent, GDPR & CCPA
 Description: Cookie Compliance for WordPress (formerly "Compliance by Hu-manity.co" / "Cookie Notice") — the WordPress component of Cookie Compliance, the consent management platform by Hu-manity.co. Cookie consent banner, pre-consent script blocking, Google Consent Mode v2, WP Consent API integration, and consent records for GDPR, CCPA and global data privacy laws.
-Version: 3.1.21
+Version: 3.1.22
 Author: Hu-manity.co
 Author URI: https://hu-manity.co/
 Plugin URI: https://cookie-compliance.co/
@@ -244,7 +244,7 @@ class Cookie_Notice {
 			'threshold_exceeded'	=> false,
 			'activation_datetime'	=> 0
 		],
-		'version'	=> '3.1.21'
+		'version'	=> '3.1.22'
 	];
 
 	/**
@@ -1677,7 +1677,7 @@ class Cookie_Notice {
 	/**
 	 * May the current user switch the admin UI of the row this screen renders from?
 	 *
-	 * The one predicate for the legacy sidebar's "new admin" card and maybe_switch_ui_mode():
+	 * The one predicate for the legacy sidebar's "new interface" card and maybe_switch_ui_mode():
 	 * the capability the plugin page is registered with (Settings::admin_menu_options()). In
 	 * the network admin also can_write_at_scope( true ) — the network capability filter
 	 * governs visibility only, and the network row is the one every site reads under Global
@@ -1810,7 +1810,7 @@ class Cookie_Notice {
 	 * @return string
 	 */
 	private function ui_mode_switch_title( $mode ) {
-		return $mode === 'react' ? __( 'Switch to the new admin interface', 'cookie-notice' ) : __( 'Switch to the classic interface', 'cookie-notice' );
+		return $mode === 'react' ? __( 'Switch to the new interface', 'cookie-notice' ) : __( 'Switch to the classic interface', 'cookie-notice' );
 	}
 
 	/**
@@ -1944,6 +1944,9 @@ class Cookie_Notice {
 			delete_transient( 'cookie_notice_app_token' );
 			delete_transient( 'cookie_notice_app_quick_config' );
 			delete_transient( 'cookie_notice_app_subscriptions' );
+
+			// delete user meta: every user's dismissal of the legacy switch notice
+			delete_metadata( 'user', 0, 'cn_switch_offer_dismissed', '', true );
 		}
 
 		// remove wp super cache cookie

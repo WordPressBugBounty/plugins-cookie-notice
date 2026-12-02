@@ -183,10 +183,26 @@
 				purge.disabled = purged;
 			} );
 		} );
+
+		// Switch-offer notice (Cookie_Notice_Settings::switch_offer_notice()): WordPress's own
+		// dismiss button hides it; this saves the dismissal for the current user. Fails silently.
+		document.addEventListener( 'click', function( event ) {
+			const target = event.target;
+
+			if ( ! target || typeof target.closest !== 'function' || ! target.closest( '.notice-dismiss' ) ) {
+				return;
+			}
+
+			const notice = target.closest( '.cn-switch-offer' );
+
+			if ( notice ) {
+				sendEngineNoticeRequest( { action: 'cn_dismiss_switch_offer', nonce: notice.dataset.nonce } );
+			}
+		} );
 	} );
 
 	/**
-	 * POST to admin-ajax.php for the engine-changed notice, with the network claim this screen
+	 * POST to admin-ajax.php for the engine-changed and switch-offer notices, with the network claim this screen
 	 * makes. `done( ok, json )` is told whether the server answered 2xx, and its reply as JSON
 	 * (null when it is not JSON).
 	 *
