@@ -1085,7 +1085,7 @@ class Cookie_Notice_Dashboard {
 			// is. threshold_exceeded() is a raw read of the stored platform row and is
 			// not plan-gated anywhere in the plugin, so a Pro site carrying a stale or
 			// spurious flag — left over from a Free period, or a platform quirk — would
-			// otherwise be told "Not honored · Off" about a plan that has no threshold
+			// otherwise be told "Scripts not held · Off" about a plan that has no threshold
 			// to exceed.
 			//
 			// Severity follows WHY nothing is held. Quota is crit: it is the harsher
@@ -1101,7 +1101,7 @@ class Cookie_Notice_Dashboard {
 				'value'  => __( 'Off', 'cookie-notice' ),
 				'sub'    => $engine_off
 					? esc_html__( 'Nothing is held', 'cookie-notice' )
-					: esc_html__( 'Not honored', 'cookie-notice' ),
+					: esc_html__( 'Scripts not held', 'cookie-notice' ),
 				'pill'   => [ 'label' => __( 'Off', 'cookie-notice' ), 'cls' => $engine_off ? 'warn' : 'crit' ]
 			];
 		} elseif ( $s['gpc'] ) {

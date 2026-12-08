@@ -1,6 +1,34 @@
-== Changelog: versions 2.5.16 and earlier ==
+== Changelog: versions 3.0.2 and earlier ==
 
 The current changelog is in readme.txt.
+
+= 3.0.2 =
+* Fix: Decouple Autoblocking from privacy law selection in React and legacy settings — the toggle now appears for connected users regardless of whether laws are configured, and is no longer mislabeled as a Pro-only feature in the legacy UI.
+* Fix: Preserve boolean types when caching Designer, Account, and Analytics API responses — compliance flags such as gpcSupportMode, doNotTrackMode, onScroll, onClick, uiBlocking, revokeConsent and nested regulations were being silently coerced to strings, which risks breaking strict type checks downstream.
+
+= 3.0.1 =
+* Fix: Resolved missing file error preventing plugin activation for some users who updated during the initial 3.0.0 release
+
+= 3.0.0 =
+* Rebrand: Plugin renamed from "Cookie Notice & Compliance for GDPR / CCPA" to "Compliance by Hu-manity.co". WordPress admin sidebar now reads "Compliance" with Settings and Audit Trail submenus. All internal option keys and slugs remain unchanged — no action required for existing installs.
+* New: Modern React-based admin dashboard replaces the legacy PHP settings pages. Three main tabs — Protection, Settings, and Audit Trail — with a polished, card-based interface.
+* New: Guided setup wizard with banner template picker (6 presets), setup checklist, and quick-start configuration for new installs.
+* New: Welcome Modal with in-plugin account creation, plan selection, and Braintree payment — complete the signup flow without leaving WordPress.
+* New: Protection Chooser — redesigned tier selection (Basic, Professional, Business) with feature comparison cards.
+* New: 5-position banner placement selector (top, bottom, floating left, floating right, floating center) with fixed/floating toggle. Dismiss animation controls added to Banner Design settings.
+* New: Law Selector with geo-aware regulation display and compliance context for GDPR, CCPA, and 100+ jurisdictions.
+* New: Consent Modes panel — configure Google Consent Mode v2, Facebook, and Microsoft consent toggles directly from the plugin.
+* New: Audit Trail tab — view consent log records pulled live, with dynamic consent level labels.
+* New: Conditional Display rule builder — control when and where the consent banner appears.
+* New: Excluded Script Handles setting — exclude specific scripts from autoblocking by handle name.
+* New: Centralized notification system with contextual calls-to-action based on your setup status and subscription tier.
+* New: Portal deep links — jump directly from the plugin to the relevant page in the Cookie Compliance web application.
+* New: Live configuration sync — admin pages pull fresh banner configuration from the platform on load.
+* New: React ErrorBoundary prevents white-screen crashes — admin gracefully recovers from unexpected errors.
+* Improvement: Pro feature indicators show locked features with upgrade prompts for free-tier users.
+* Improvement: Usage dashboard shows near-limit nudge at 70%+ of cycle usage.
+* Improvement: Email-exists recovery flow guides users who try to register with an existing account.
+* Fix: Domain URL normalization on login prevents duplicate app registrations.
 
 = 2.5.16 =
 * Fix: Multisite with global override now correctly reads blocking data and cache-purge transients from network storage

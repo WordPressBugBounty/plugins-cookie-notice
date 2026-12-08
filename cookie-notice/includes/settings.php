@@ -1126,7 +1126,7 @@ class Cookie_Notice_Settings {
 			add_settings_field( 'cn_app_blocking_engine', esc_html__( 'Script blocking engine', 'cookie-notice' ), [ $this, 'cn_app_blocking_engine' ], 'cookie_notice_options', 'cookie_notice_configuration' );
 			add_settings_field( 'cn_app_blocking', esc_html__( 'Autoblocking', 'cookie-notice' ), [ $this, 'cn_app_blocking' ], 'cookie_notice_options', 'cookie_notice_configuration' );
 			add_settings_field( 'cn_refuse_code', esc_html__( 'Script blocking', 'cookie-notice' ), [ $this, 'cn_refuse_code' ], 'cookie_notice_options', 'cookie_notice_configuration' );
-			add_settings_field( 'cn_pro_features_locked', esc_html__( 'Pro Features', 'cookie-notice' ), [ $this, 'cn_pro_features_locked' ], 'cookie_notice_options', 'cookie_notice_configuration' );
+			add_settings_field( 'cn_pro_features_locked', esc_html__( 'Free with an account', 'cookie-notice' ), [ $this, 'cn_pro_features_locked' ], 'cookie_notice_options', 'cookie_notice_configuration' );
 			add_settings_field( 'cn_redirection', esc_html__( 'Reloading', 'cookie-notice' ), [ $this, 'cn_redirection' ], 'cookie_notice_options', 'cookie_notice_configuration' );
 			add_settings_field( 'cn_on_scroll', esc_html__( 'On scroll', 'cookie-notice' ), [ $this, 'cn_on_scroll' ], 'cookie_notice_options', 'cookie_notice_configuration' );
 			add_settings_field( 'cn_on_click', esc_html__( 'On click', 'cookie-notice' ), [ $this, 'cn_on_click' ], 'cookie_notice_options', 'cookie_notice_configuration' );
@@ -1775,8 +1775,8 @@ class Cookie_Notice_Settings {
 	}
 
 	/**
-	 * Pro features locked callout (inactive/BASIC tier).
-	 * Shows Cookie Categories and Analytics as disabled with upgrade CTA.
+	 * Free-account features callout (inactive/BASIC tier).
+	 * Shows Cookie Categories and Analytics as free with a connected account, with a connect CTA.
 	 *
 	 * @return void
 	 */
@@ -1786,11 +1786,11 @@ class Cookie_Notice_Settings {
 		echo '
 		<div id="cn_pro_features_locked">
 			<div class="cn-pro-feature-item">
-				<label>' . esc_html__( 'Cookie Categories', 'cookie-notice' ) . ' <span class="cn-pro-lock">' . esc_html__( 'Pro', 'cookie-notice' ) . '</span></label>
+				<label>' . esc_html__( 'Cookie Categories', 'cookie-notice' ) . ' <span class="cn-pro-lock">' . esc_html__( 'Free', 'cookie-notice' ) . '</span></label>
 				<p class="description">' . esc_html__( 'Group cookies by purpose and let users consent selectively.', 'cookie-notice' ) . '</p>
 			</div>
 			<div class="cn-pro-feature-item">
-				<label>' . esc_html__( 'Analytics &amp; Consent Logs', 'cookie-notice' ) . ' <span class="cn-pro-lock">' . esc_html__( 'Pro', 'cookie-notice' ) . '</span></label>
+				<label>' . esc_html__( 'Analytics &amp; Consent Logs', 'cookie-notice' ) . ' <span class="cn-pro-lock">' . esc_html__( 'Free', 'cookie-notice' ) . '</span></label>
 				<p class="description">' . esc_html__( 'Track consent rates, view logs, and generate compliance reports.', 'cookie-notice' ) . '</p>
 			</div>
 			<p><a href="' . esc_url( $welcome_url ) . '" class="button button-secondary cn-pro-upgrade-btn">' . esc_html__( 'Connect your site to unlock &#8594;', 'cookie-notice' ) . '</a></p>
