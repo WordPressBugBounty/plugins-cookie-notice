@@ -224,6 +224,34 @@ class Cookie_Notice_Welcome {
 	}
 
 	/**
+	 * Whether the setup wizard runs for a new setup (no app connected yet).
+	 *
+	 * @return bool
+	 */
+	public function is_new_setup() {
+		return empty( Cookie_Notice()->options['general']['app_id'] );
+	}
+
+	/**
+	 * The banner position the setup wizard pre-selects, which is the one Apply Setup posts.
+	 *
+	 * New setup: 'left', the default look. Connected app: the app's position from the last
+	 * config pull; none stored: '' (nothing pre-selected, so nothing is posted and the save
+	 * keeps the Portal's value).
+	 *
+	 * @return string
+	 */
+	public function setup_position() {
+		if ( $this->is_new_setup() )
+			return 'left';
+
+		$design   = Cookie_Notice_Store::get( 'cookie_notice_app_design', [], Cookie_Notice()->is_network_options() );
+		$position = is_array( $design ) && isset( $design['position'] ) ? sanitize_key( $design['position'] ) : '';
+
+		return in_array( $position, [ 'bottom', 'top', 'left', 'right', 'center' ], true ) ? $position : '';
+	}
+
+	/**
 	 * Render welcome screen sidebar step.
 	 *
 	 * @param int|string $screen
@@ -453,6 +481,8 @@ class Cookie_Notice_Welcome {
 							. '<div id="cn_preview_frame"><div id="cn_preview_frame_wrapper"><iframe id="cn_iframe_id" src="' . home_url( '/?cn_preview_mode=0' ) . '" scrolling="no" frameborder="0"></iframe></div></div> */ . '
 						</div>';
 			} elseif ( $screen === 'configure' ) {
+				$position = $this->setup_position();
+
 				$html .= '
 				<div class="cn-sidebar cn-sidebar-left has-loader cn-theme-light">
 					<div class="cn-inner">
@@ -528,21 +558,21 @@ class Cookie_Notice_Welcome {
 											<div class="cn-field cn-field-radio-image">
 												<label>' . esc_html__( 'Select your preferred display position', 'cookie-notice' ) . '​:</label>
 												<div class="cn-radio-image-wrapper">
-													<label for="cn_position_bottom"><input id="cn_position_bottom" type="radio" name="cn_position" value="bottom" title="' . esc_attr__( 'Bottom', 'cookie-notice' ) . '" checked><img src="' . esc_url( COOKIE_NOTICE_URL ) . '/img/layout-bottom.png" width="24" height="24"></label>
-													<label for="cn_position_top"><input id="cn_position_top" type="radio" name="cn_position" value="top" title="' . esc_attr__( 'Top', 'cookie-notice' ) . '"><img src="' . esc_url( COOKIE_NOTICE_URL ) . '/img/layout-top.png" width="24" height="24"></label>
-													<label for="cn_position_left"><input id="cn_position_left" type="radio" name="cn_position" value="left" title="' . esc_attr__( 'Left', 'cookie-notice' ) . '"><img src="' . esc_url( COOKIE_NOTICE_URL ) . '/img/layout-left.png" width="24" height="24"></label>
-													<label for="cn_position_right"><input id="cn_position_right" type="radio" name="cn_position" value="right" title="' . esc_attr__( 'Right', 'cookie-notice' ) . '"><img src="' . esc_url( COOKIE_NOTICE_URL ) . '/img/layout-right.png" width="24" height="24"></label>
-													<label for="cn_position_center"><input id="cn_position_center" type="radio" name="cn_position" value="center" title="' . esc_attr__( 'Center', 'cookie-notice' ) . '"><img src="' . esc_url( COOKIE_NOTICE_URL ) . '/img/layout-center.png" width="24" height="24"></label>
+													<label for="cn_position_bottom"><input id="cn_position_bottom" type="radio" name="cn_position" value="bottom" title="' . esc_attr__( 'Bottom', 'cookie-notice' ) . '"' . ( $position === 'bottom' ? ' checked' : '' ) . '><img src="' . esc_url( COOKIE_NOTICE_URL ) . '/img/layout-bottom.png" width="24" height="24"></label>
+													<label for="cn_position_top"><input id="cn_position_top" type="radio" name="cn_position" value="top" title="' . esc_attr__( 'Top', 'cookie-notice' ) . '"' . ( $position === 'top' ? ' checked' : '' ) . '><img src="' . esc_url( COOKIE_NOTICE_URL ) . '/img/layout-top.png" width="24" height="24"></label>
+													<label for="cn_position_left"><input id="cn_position_left" type="radio" name="cn_position" value="left" title="' . esc_attr__( 'Left', 'cookie-notice' ) . '"' . ( $position === 'left' ? ' checked' : '' ) . '><img src="' . esc_url( COOKIE_NOTICE_URL ) . '/img/layout-left.png" width="24" height="24"></label>
+													<label for="cn_position_right"><input id="cn_position_right" type="radio" name="cn_position" value="right" title="' . esc_attr__( 'Right', 'cookie-notice' ) . '"' . ( $position === 'right' ? ' checked' : '' ) . '><img src="' . esc_url( COOKIE_NOTICE_URL ) . '/img/layout-right.png" width="24" height="24"></label>
+													<label for="cn_position_center"><input id="cn_position_center" type="radio" name="cn_position" value="center" title="' . esc_attr__( 'Center', 'cookie-notice' ) . '"' . ( $position === 'center' ? ' checked' : '' ) . '><img src="' . esc_url( COOKIE_NOTICE_URL ) . '/img/layout-center.png" width="24" height="24"></label>
 												</div>
 											</div>
 											<div class="cn-field cn-fieldset">
 												<label>' . esc_html__( 'Adjust the banner color scheme', 'cookie-notice' ) . '​:</label>
 												<div class="cn-checkbox-wrapper cn-color-picker-wrapper">
-													<label for="cn_color_primary"><input id="cn_color_primary" class="cn-color-picker" type="checkbox" name="cn_color_primary" value="#20c19e"><span>' . esc_html__( 'Color of switches that are on and the reopen button.', 'cookie-notice' ) . '</span></label>
+													<label for="cn_color_primary"><input id="cn_color_primary" class="cn-color-picker" type="checkbox" name="cn_color_primary" value="#0f766e"><span>' . esc_html__( 'Color of switches that are on and the reopen button.', 'cookie-notice' ) . '</span></label>
 													<label for="cn_color_background"><input id="cn_color_background" class="cn-color-picker" type="checkbox" name="cn_color_background" value="#ffffff"><span>' . esc_html__( 'Color of the banner background.', 'cookie-notice' ) . '</span></label>
-													<label for="cn_color_text"><input id="cn_color_text" class="cn-color-picker" type="checkbox" name="cn_color_text" value="#434f58"><span>' . esc_html__( 'Color of the body text.', 'cookie-notice' ) . '</span></label>
+													<label for="cn_color_text"><input id="cn_color_text" class="cn-color-picker" type="checkbox" name="cn_color_text" value="#1f2937"><span>' . esc_html__( 'Color of the body text.', 'cookie-notice' ) . '</span></label>
 													<label for="cn_color_border"><input id="cn_color_border" class="cn-color-picker" type="checkbox" name="cn_color_border" value="#5e6a74"><span>' . esc_html__( 'Color of switches that are off.', 'cookie-notice' ) . '</span></label>
-													<label for="cn_color_heading"><input id="cn_color_heading" class="cn-color-picker" type="checkbox" name="cn_color_heading" value="#434f58"><span>' . esc_html__( 'Color of the heading text.', 'cookie-notice' ) . '</span></label>
+													<label for="cn_color_heading"><input id="cn_color_heading" class="cn-color-picker" type="checkbox" name="cn_color_heading" value="#111827"><span>' . esc_html__( 'Color of the heading text.', 'cookie-notice' ) . '</span></label>
 													<label for="cn_color_button_text"><input id="cn_color_button_text" class="cn-color-picker" type="checkbox" name="cn_color_button_text" value="#ffffff"><span>' . esc_html__( 'Color of the button text.', 'cookie-notice' ) . '</span></label>
 												</div>
 											</div>' . 

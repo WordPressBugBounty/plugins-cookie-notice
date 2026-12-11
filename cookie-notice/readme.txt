@@ -4,7 +4,7 @@ Tags: gdpr, compliance, cookies, privacy, google consent mode
 Requires at least: 4.9.6
 Requires PHP: 7.4
 Tested up to: 7.1.5
-Stable tag: 3.1.23
+Stable tag: 3.1.24
 License: MIT License
 License URI: http://opensource.org/licenses/MIT
 
@@ -171,6 +171,13 @@ Yes. Point an MCP-capable assistant (Claude Code, Cursor, and others) at https:/
 4. Cookie Compliance settings
 
 == Changelog ==
+
+= 3.1.24 =
+* New: On sites using the New engine, the banner now knows your company's country from the first page a visitor opens. Sites based in the EU or the UK ask every visitor first from the moment the page loads, without waiting for your dashboard settings.
+* New: The setup wizard now starts with the new default look: the banner on the left with the new colours, and the preview shows the same look. Running the wizard again on a connected site keeps the banner position you set in the dashboard.
+* Fix: A site created from the plugin now shows its Autoblocking setting in the dashboard from the start, instead of "Not set".
+* Tweak: Sites that select South Africa (POPIA) alone, or with other opt-out laws, now report opt-out consent to the WP Consent API, which matches how the banner treats South African visitors.
+* Tweak: The settings a law turns on when you select it now come from the same law table the banner uses, so the plugin and the banner always agree. Your current settings do not change.
 
 = 3.1.23 =
 * Fix: The plan and upgrade screens no longer list Autoblocking as a Professional extra: every plan, including Free, has it, with your own providers and categories. Professional now names what it adds, such as unlimited visits and Facebook & Microsoft Consent Modes.

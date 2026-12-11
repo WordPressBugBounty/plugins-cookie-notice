@@ -87,11 +87,30 @@ class Cookie_Notice_Welcome_Frontend {
 	 * @return void
 	 */
 	public function wp_head_scripts() {
+		$welcome = Cookie_Notice()->welcome;
+
+		// 'design' mirrors the wizard form's pre-selected values (includes/welcome.php, Banner
+		// Design), so the first preview matches the form. Change one -> change the other.
 		$options = [
 			'currentLanguage'	=> 'en',
 			'previewMode'		=> true,
-			'debugMode'			=> true
+			'debugMode'			=> true,
+			'design'			=> [
+				'primaryColor'	=> '#0f766e',
+				'textColor'		=> '#1f2937',
+				'headingColor'	=> '#111827'
+			]
 		];
+
+		if ( $welcome->setup_position() !== '' )
+			$options['design']['position'] = $welcome->setup_position();
+
+		// a new setup: the rest of the default look, which the server gives a new app
+		if ( $welcome->is_new_setup() ) {
+			$options['design']['btnBorderRadius'] = '8px';
+			$options['design']['bannerOpacity'] = 1;
+			$options['config'] = [ 'consentChoices' => 2 ];
+		}
 
 		// Optimizer/CDN skip attributes below mirror Cookie_Notice::optimizer_skip_attrs()
 		// (literal twin, kept inline for the heredoc). Change there -> change here.

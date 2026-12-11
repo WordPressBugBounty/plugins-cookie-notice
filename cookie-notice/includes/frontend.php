@@ -1100,6 +1100,34 @@ class Cookie_Notice_Frontend {
 				if ( ! empty( $seeded ) )
 					$options['config'] = ! empty( $options['config'] ) && is_array( $options['config'] ) ? array_merge( $options['config'], $seeded ) : $seeded;
 			}
+
+			// The site owner's country, seeded so the New engine knows the owner on the FIRST
+			// page, before the live config lands. The engine reads config.companyCountry,
+			// config.companyState and config.companyInEU; a Classic (v1) banner ignores all
+			// three. Same 12h bound as the posture above, for the same reason: past it we
+			// seed nothing and the cold pageview keeps exactly today's behaviour.
+			//
+			// Its own block, not nested in the posture one: the owner's country does not come
+			// from banner_config, so a site with no banner_config still carries it.
+			//
+			// Stale or absent stays absent. welcome-api.php stores `company` only when the
+			// API named a country, so a missing, empty or malformed row (country not a
+			// non-empty string) seeds nothing, and the state key only when there is one.
+			// inEU is the API's own flag, stored verbatim; the plugin holds no EU list.
+			$owner = isset( $blocking['company'] ) && is_array( $blocking['company'] ) ? $blocking['company'] : [];
+
+			if ( $is_fresh && isset( $owner['country'] ) && is_string( $owner['country'] ) && $owner['country'] !== '' ) {
+				$owner_seeded = [
+					'companyCountry'	=> $owner['country']
+				];
+
+				if ( isset( $owner['state'] ) && is_string( $owner['state'] ) && $owner['state'] !== '' )
+					$owner_seeded['companyState'] = $owner['state'];
+
+				$owner_seeded['companyInEU'] = ! empty( $owner['inEU'] );
+
+				$options['config'] = ! empty( $options['config'] ) && is_array( $options['config'] ) ? array_merge( $options['config'], $owner_seeded ) : $owner_seeded;
+			}
 			// ── End Posture seeding (huOptions.config)
 		}
 

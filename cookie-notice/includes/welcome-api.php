@@ -765,7 +765,7 @@ class Cookie_Notice_Welcome_API {
 				if ( $locale_code[0] !== 'en' )
 					$params['Languages'] = [ $locale_code[0] ];
 
-				$response = $this->request( 'quick_config', $params );
+				$response = $this->request( 'quick_config', $this->with_base_posture( $params ) );
 				$status_data = $cn->defaults['data'];
 
 				// ── Begin register unreachable guard ─────────────────────────────
@@ -959,7 +959,7 @@ class Cookie_Notice_Welcome_API {
 				$dns_raw     = isset( $_POST['cn_dont_sell_url'] ) && is_string( $_POST['cn_dont_sell_url'] ) ? trim( wp_unslash( $_POST['cn_dont_sell_url'] ) ) : '';
 				$dns_url     = '';
 
-				if ( $dns_raw !== '' && array_intersect( [ 'ccpa', 'otherus' ], $posted_laws ) ) {
+				if ( $dns_raw !== '' && array_intersect( Cookie_Notice_Law_Table::DONT_SELL_LAWS, $posted_laws ) ) {
 					// Checked on what was TYPED: esc_url_raw() puts http:// in front of text with no
 					// scheme ('do not sell' -> 'http://do%20not%20sell'), so its output can pass for an address.
 					$dns_host = strtolower( (string) wp_parse_url( $dns_raw, PHP_URL_HOST ) );
@@ -986,7 +986,7 @@ class Cookie_Notice_Welcome_API {
 				// with no regulations): there is none to keep, so the save is the full posted set
 				// and every law on in it is new ($no_portal_laws). $portal_laws null: that, no app,
 				// or a DevMode mock ID — the posted set, as before.
-				$all_laws       = [ 'gdpr', 'ccpa', 'otherus', 'ukpecr', 'lgpd', 'pipeda', 'popia' ];
+				$all_laws       = Cookie_Notice_Law_Table::LAWS;
 				$portal_laws    = null;
 				$no_portal_laws = false;
 
@@ -1108,7 +1108,7 @@ class Cookie_Notice_Welcome_API {
 								$options['regulations'] = array_map( 'sanitize_text_field', $_POST[$field] );
 
 								foreach ( $options['regulations'] as $law ) {
-									if ( in_array( $law, [ 'gdpr', 'ccpa', 'otherus', 'ukpecr', 'lgpd', 'pipeda', 'popia' ], true ) )
+									if ( in_array( $law, Cookie_Notice_Law_Table::LAWS, true ) )
 										$new_options[$law] = true;
 								}
 							}
@@ -1202,15 +1202,12 @@ class Cookie_Notice_Welcome_API {
 								$ticked = array_diff_key( $new_options, array_flip( is_array( $prior_laws ) ? $prior_laws : [] ) );
 
 							// ── Begin law defaults (newly ticked laws only) ──────────
-							// GDPR & others: any newly ticked law shows the privacy policy link.
-							if ( $ticked )
-								$options['config']['privacyPolicyLink'] = true;
-
-							// CCPA & Other US. Never written false: unticking them must not hide a
-							// Do Not Sell link the customer may still want (the Admin Portal does not
-							// either).
-							if ( array_key_exists( 'ccpa', $ticked ) || array_key_exists( 'otherus', $ticked ) )
-								$options['config']['dontSellLink'] = true;
+							// Each newly ticked law writes its create values from the banner's law table
+							// (Cookie_Notice_Law_Table::CREATE, generated from the banner build): the same
+							// values the Admin Portal, hu-mcp and the Designer API write for a newly ticked
+							// law. Nothing is written for a law that stays ticked or is unticked: unticking
+							// must not hide a Do Not Sell link the customer may still want (the Admin Portal
+							// does not either).
 
 							// geolocationRules is intentionally NOT written here (OBS-28).
 							// Per-jurisdiction geolocation rules are owned by the Admin Portal.
@@ -1223,57 +1220,37 @@ class Cookie_Notice_Welcome_API {
 
 							// ── Auto-set compliance settings based on selected laws (#2143) ──────────
 							//
-							// Opt-in consent laws (GDPR, UKPECR, LGPD, POPIA) require prior explicit
-							// consent — implied consent via scroll/click/close is not valid under any
-							// of these frameworks. Apply the strictest safe defaults when any is newly
-							// ticked. Every check below is of the newly ticked laws ($ticked).
-							$opt_in_laws  = [ 'gdpr', 'ukpecr', 'lgpd', 'popia' ];
+							// $opt_in_laws: the laws whose save turns off implied consent (scroll, click,
+							// close) — GDPR, UKPECR, LGPD and POPIA. This list is NOT the consent regime:
+							// POPIA counts as opt-out there (see Cookie_Notice::OPT_OUT_LAWS); it is kept
+							// here for the safer UI values. Every check below is of the newly ticked laws
+							// ($ticked).
+							$opt_in_laws  = Cookie_Notice_Law_Table::NO_IMPLIED_CONSENT_LAWS;
 							$has_opt_in   = ! empty( array_intersect( array_keys( $ticked ), $opt_in_laws ) );
-							$has_ccpa_us  = array_key_exists( 'ccpa', $ticked ) || array_key_exists( 'otherus', $ticked );
+							$has_ccpa_us  = ! empty( array_intersect( array_keys( $ticked ), Cookie_Notice_Law_Table::DONT_SELL_LAWS ) );
 							$has_pipeda   = array_key_exists( 'pipeda', $ticked );
+							$law_create   = array_intersect_key( Cookie_Notice_Law_Table::CREATE, $ticked );
 
-							// Designer API config keys — sent via the existing patch_by_app PATCH call below.
-							if ( $has_opt_in ) {
-								// Scroll/click/close are not valid consent signals under GDPR, UKPECR, LGPD, POPIA.
-								$options['config']['onScroll']      = false;
-								$options['config']['onClick']       = false;
-								// onClose: net-new key — no cn_on_close handler exists; written directly to config.
-								$options['config']['onClose']       = false;
-								$options['config']['revokeConsent'] = true;
-							}
-
-							// GDPR only: cookie walls (uiBlocking) are non-compliant per EDPB guidance.
-							if ( array_key_exists( 'gdpr', $ticked ) ) {
-								$options['config']['uiBlocking'] = false;
-							}
-
-							// CCPA/OTHERUS: CPRA mandates honoring GPC browser signals.
-							// gpcSupportMode is Pro-gated with grandfather (see control-room/
-							// solution/knowledge/decisions.md gpc-pro-gating-with-grandfather). Auto-set fires
-							// only when the site can actually enable GPC — Pro tier OR an app
-							// that already has gpcSupportMode=true persisted (grandfathered).
-							// For Free non-grandfathered + CCPA, the existing 'crit' red state
-							// in ComplianceBehavior.jsx surfaces the compliance gap and the
-							// upgrade CTA points the customer to Pro.
-							if ( $has_ccpa_us ) {
+							// GPC values (CCPA / Other US: gpcSupportMode on, gpcBannerMode 'passive', a brief
+							// non-blocking notice when GPC is honored) are written only when the site can
+							// actually enable GPC. gpcSupportMode is Pro-gated with grandfather (see
+							// control-room/solution/knowledge/decisions.md gpc-pro-gating-with-grandfather):
+							// Pro tier OR an app that already has gpcSupportMode=true persisted
+							// (grandfathered). For Free non-grandfathered + CCPA, the existing 'crit' red
+							// state in ComplianceBehavior.jsx surfaces the compliance gap and the upgrade
+							// CTA points the customer to Pro. Only for a newly ticked law: an app that keeps
+							// its laws keeps its mode, so a re-save no longer resets an old 'banner' value.
+							$gpc_allowed = false;
+							if ( array_filter( array_column( $law_create, 'whenGpcAllowed' ) ) ) {
 								$existing_blocking = Cookie_Notice_Store::get( 'cookie_notice_app_blocking', [], $network );
 								$existing_gpc = ! empty( $existing_blocking['banner_config']['gpcSupportMode'] );
-								$is_pro       = $cn->get_subscription() === 'pro';
-
-								if ( $is_pro || $existing_gpc ) {
-									$options['config']['gpcSupportMode'] = true;
-									// gpcBannerMode = 'passive' surfaces a brief, non-blocking notice
-									// when GPC is honored. Only when CCPA / Other U.S. State Laws is
-									// newly ticked: an app that keeps its laws keeps its mode, so a
-									// re-save no longer resets an old 'banner' value.
-									$options['config']['gpcBannerMode'] = 'passive';
-								}
+								$gpc_allowed  = $cn->get_subscription() === 'pro' || $existing_gpc;
 							}
 
-							// PIPEDA: express consent requires ability to revoke — send revokeConsent to Designer API
-							// to match the WP-side revoke_cookies=true set below (#2146).
-							if ( $has_pipeda ) {
-								$options['config']['revokeConsent'] = true;
+							// Designer API config keys — sent via the existing patch_by_app PATCH call below.
+							foreach ( $law_create as $create ) {
+								foreach ( $create['always'] + ( $gpc_allowed ? $create['whenGpcAllowed'] : [] ) as $key => $value )
+									$options['config'][ $key ] = $value;
 							}
 
 							// ── WP-side options (cookie_notice_options) ─────────────────────────────
@@ -1430,7 +1407,7 @@ class Cookie_Notice_Welcome_API {
 						// Also restore DefaultLanguage which patch_by_app doesn't accept but quick_config requires.
 						if ( is_object( $patch_result ) && isset( $patch_result->i18n_msg ) && $patch_result->i18n_msg === 'user_design_update_id_not_found' ) {
 							$quick_params = $to_params( $quick_options ) + [ 'DefaultLanguage' => 'en' ];
-							$patch_result = $this->request( 'quick_config', $quick_params );
+							$patch_result = $this->request( 'quick_config', $this->with_base_posture( $quick_params ) );
 						}
 
 						// #2160: Surface API errors back to the caller — an `error` key, or a reply
@@ -2555,7 +2532,7 @@ class Cookie_Notice_Welcome_API {
 			if ( $locale_code[0] !== 'en' )
 				$params['Languages'] = [ $locale_code[0] ];
 
-			$response = $this->request( 'quick_config', $params );
+			$response = $this->request( 'quick_config', $this->with_base_posture( $params ) );
 
 			// ── Begin quick_config unreachable guard ─────────────────
 			// See the login unreachable guard below notify_app for why
@@ -2952,6 +2929,28 @@ class Cookie_Notice_Welcome_API {
 		}
 
 		return $host . ( isset( $match[2] ) ? $match[2] : '' );
+	}
+
+	/**
+	 * Adds the site's Autoblocking setting to a new app's quick_config body as its base posture
+	 * (BannerConfigJSON.blocking), so the Admin Portal shows what this site runs from the start
+	 * instead of "Not set". It is the stored preference, never a value the Free-plan quota forced
+	 * off for this request. Visitors see no change: the banner reads app_blocking either way, and
+	 * the config pull after the create finds the same value and writes nothing. A posture the
+	 * body already carries is kept.
+	 *
+	 * @param array $params The quick_config body.
+	 * @return array
+	 */
+	private function with_base_posture( array $params ) {
+		$cn = Cookie_Notice();
+
+		$params['config'] = isset( $params['config'] ) ? (object) $params['config'] : new stdClass();
+
+		if ( ! isset( $params['config']->blocking ) )
+			$params['config']->blocking = $cn->app_blocking_stored !== null ? (bool) $cn->app_blocking_stored : ! empty( $cn->options['general']['app_blocking'] );
+
+		return $params;
 	}
 
 	/**
@@ -5199,6 +5198,35 @@ class Cookie_Notice_Welcome_API {
 				$result['banner_config'] = json_decode( wp_json_encode( $result_raw['BannerConfigJSON'] ), true );
 			}
 
+			// ── Begin Owner country (CountryData)
+			// The site owner's country, from the same live pull. The New engine reads it from
+			// huOptions.config on the first page (frontend.php, Posture seeding); a Classic
+			// banner never reads it. Kept OUTSIDE the BannerConfigJSON block on purpose: the
+			// country belongs to the company, not to the banner config, and a pull with no
+			// banner config must still carry it.
+			//
+			// The Designer API leaves CountryData out when the company has no country, and
+			// this row is replaced whole on every pull, so an absent key here clears an old
+			// value instead of leaving it behind. Absent stays absent; do not invent one.
+			//
+			// inEU is the API's own flag, verbatim. The plugin holds no EU country list and
+			// must not grow one: which countries count is the platform's call, not ours.
+			// map_deep() above returns an object, so accept either shape.
+			$owner_country = isset( $result_raw['CountryData'] ) ? $result_raw['CountryData'] : null;
+			$owner_country = is_object( $owner_country ) ? (array) $owner_country : $owner_country;
+			$owner_code    = is_array( $owner_country ) && isset( $owner_country['CountryCode'] ) && is_string( $owner_country['CountryCode'] ) ? strtoupper( trim( $owner_country['CountryCode'] ) ) : '';
+
+			if ( $owner_code !== '' ) {
+				$owner_state = isset( $owner_country['StateCode'] ) && is_string( $owner_country['StateCode'] ) ? strtoupper( trim( $owner_country['StateCode'] ) ) : '';
+
+				$result['company'] = [
+					'country'	=> $owner_code,
+					'state'		=> $owner_state,
+					'inEU'		=> ! empty( $owner_country['IsInEuropeanUnion'] )
+				];
+			}
+			// ── End Owner country (CountryData)
+
 			if ( $network ) {
 				$blocking_data = get_site_option( 'cookie_notice_app_blocking', [] );
 
@@ -6239,7 +6267,7 @@ class Cookie_Notice_Welcome_API {
 		// Also restore DefaultLanguage which patch_by_app doesn't accept but quick_config requires.
 		if ( is_object( $result ) && isset( $result->i18n_msg ) && $result->i18n_msg === 'user_design_update_id_not_found' ) {
 			$params['DefaultLanguage'] = 'en';
-			$result = $this->request( 'quick_config', $params );
+			$result = $this->request( 'quick_config', $this->with_base_posture( $params ) );
 		}
 
 		if ( is_object( $result ) && isset( $result->status ) && $result->status === 200 ) {
@@ -6443,7 +6471,7 @@ class Cookie_Notice_Welcome_API {
 
 			unset( $params['languages'] );
 
-			$result = $this->request( 'quick_config', $params );
+			$result = $this->request( 'quick_config', $this->with_base_posture( $params ) );
 		}
 
 		if ( is_object( $result ) && isset( $result->status ) && $result->status === 200 ) {

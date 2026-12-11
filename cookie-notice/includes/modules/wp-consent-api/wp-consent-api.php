@@ -131,8 +131,8 @@ class Cookie_Notice_Modules_WP_Consent_API {
 	 * when both are present — strictest regime applies sitewide,
 	 * matching how the banner itself behaves.
 	 *
-	 *   'optin'   — at least one opt-in law selected (GDPR/UKPECR/LGPD/POPIA)
-	 *   'optout'  — at least one opt-out law selected (CCPA/OTHERUS/PIPEDA)
+	 *   'optin'   — at least one opt-in law selected (GDPR/UKPECR/LGPD)
+	 *   'optout'  — at least one opt-out law selected (CCPA/OTHERUS/PIPEDA/POPIA)
 	 *   ''        — no regulations selected, OR integration is
 	 *               disabled via toggle/filter. Empty-string semantics
 	 *               make wp_has_consent() permissive across categories,

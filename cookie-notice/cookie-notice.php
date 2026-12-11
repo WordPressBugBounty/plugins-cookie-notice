@@ -2,7 +2,7 @@
 /*
 Plugin Name: Cookie Compliance for WordPress – Cookie Consent, GDPR & CCPA
 Description: Cookie Compliance for WordPress (formerly "Compliance by Hu-manity.co" / "Cookie Notice") — the WordPress component of Cookie Compliance, the consent management platform by Hu-manity.co. Cookie consent banner, pre-consent script blocking, Google Consent Mode v2, WP Consent API integration, and consent records for GDPR, CCPA and global data privacy laws.
-Version: 3.1.23
+Version: 3.1.24
 Author: Hu-manity.co
 Author URI: https://hu-manity.co/
 Plugin URI: https://cookie-compliance.co/
@@ -31,6 +31,11 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 if ( ! defined( 'ABSPATH' ) )
 	exit;
 
+// The law table copied from the banner build (generated; see the file). Loaded here, at file
+// scope and before the class, because the class constants below are aliases of its constants
+// and are read without an instance (includes/modules/wp-consent-api/wp-consent-api.php).
+require_once __DIR__ . '/includes/law-table.php';
+
 /**
  * Cookie Notice class.
  *
@@ -55,20 +60,26 @@ class Cookie_Notice {
 	const REACT_ADMIN_INLINE_KEYWORD  = 'cnReactData';
 
 	// ── Begin consent law lists ──────────────────────────────────────────────
+	// Both lists come from the banner's law table (includes/law-table.php, generated: each
+	// law's regime). They stay public constants on this class because something outside the
+	// plugin may reference them; tests/unit/consent-regime-resolver.php pins their members.
 	/**
-	 * Opt-in laws: explicit prior consent required before any non-strictly-necessary
-	 * processing. Visiting the site is NOT implied consent under any of these regimes,
-	 * so a default-allow blocking posture is a gap wherever one of these is selected.
+	 * Opt-in laws (GDPR, UK PECR, LGPD): explicit prior consent required before any
+	 * non-strictly-necessary processing. Visiting the site is NOT implied consent under any
+	 * of these regimes, so a default-allow blocking posture is a gap wherever one of these
+	 * is selected.
 	 */
-	const OPT_IN_LAWS = [ 'gdpr', 'ukpecr', 'lgpd', 'popia' ];
+	const OPT_IN_LAWS = Cookie_Notice_Law_Table::OPT_IN_LAWS;
 
 	/**
 	 * Opt-out laws: processing permitted by default, visitor must actively decline.
-	 * CCPA/CPRA + state analogues, plus PIPEDA (express consent, implied by conduct).
+	 * CCPA/CPRA + state analogues, plus PIPEDA (express consent, implied by conduct),
+	 * plus POPIA (no prior-consent cookie rule; notice required, legitimate interest
+	 * allowed — the banner engines also default it to notice only).
 	 * A default-allow posture is the INTENDED model here, not a defect — see
 	 * get_consent_regime().
 	 */
-	const OPT_OUT_LAWS = [ 'ccpa', 'otherus', 'pipeda' ];
+	const OPT_OUT_LAWS = Cookie_Notice_Law_Table::OPT_OUT_LAWS;
 	// ── End consent law lists ────────────────────────────────────────────────
 
 	private $status_data = [
@@ -244,7 +255,7 @@ class Cookie_Notice {
 			'threshold_exceeded'	=> false,
 			'activation_datetime'	=> 0
 		],
-		'version'	=> '3.1.23'
+		'version'	=> '3.1.24'
 	];
 
 	/**
