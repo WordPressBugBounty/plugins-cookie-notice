@@ -56,9 +56,6 @@
 
 			// loop through checkbox options
 			var checkboxFields = {
-				onScroll: $( parent.document ).find( 'input[name="cn_on_scroll"]' ),
-				onClick: $( parent.document ).find( 'input[name="cn_on_click"]' ),
-				uiBlocking: $( parent.document ).find( 'input[name="cn_ui_blocking"]' ),
 				revokeConsent: $( parent.document ).find( 'input[name="cn_revoke_consent"][type="checkbox"]' )
 			};
 
@@ -114,9 +111,6 @@
 
 			// loop through checkbox options
 			var checkboxFields = {
-				onScroll: $( parent.document ).find( 'input[name="cn_on_scroll"]' ),
-				onClick: $( parent.document ).find( 'input[name="cn_on_click"]' ),
-				uiBlocking: $( parent.document ).find( 'input[name="cn_ui_blocking"]' ),
 				revokeConsent: $( parent.document ).find( 'input[name="cn_revoke_consent"][type="checkbox"]' )
 			};
 
@@ -210,27 +204,6 @@
 								$.extend( customOptions.config, {dontSellLink: false} );
 							}
 
-							break;
-
-						case 'on_scroll':
-							var value = event.data.value === true;
-							reload = true;
-
-							$.extend( customOptions.config, {onScroll: value} );
-							break;
-
-						case 'on_click':
-							var value = event.data.value === true;
-							reload = true;
-
-							$.extend( customOptions.config, {onClick: value} );
-							break;
-
-						case 'ui_blocking':
-							var value = event.data.value === true;
-							reload = true;
-
-							$.extend( customOptions.config, {uiBlocking: value} );
 							break;
 
 						case 'revoke_consent':

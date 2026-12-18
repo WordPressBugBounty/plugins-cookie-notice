@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) )
 class Cookie_Notice_Law_Table {
 
 	/** Version of the banner's law table this file was written from. */
-	const SOURCE_VERSION = 3;
+	const SOURCE_VERSION = 4;
 
 	/** The laws a site can tick, in the table's order. */
 	const LAWS = [ 'gdpr', 'ccpa', 'otherus', 'ukpecr', 'lgpd', 'pipeda', 'popia' ];

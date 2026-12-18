@@ -2,7 +2,7 @@
 /*
 Plugin Name: Cookie Compliance for WordPress – Cookie Consent, GDPR & CCPA
 Description: Cookie Compliance for WordPress (formerly "Compliance by Hu-manity.co" / "Cookie Notice") — the WordPress component of Cookie Compliance, the consent management platform by Hu-manity.co. Cookie consent banner, pre-consent script blocking, Google Consent Mode v2, WP Consent API integration, and consent records for GDPR, CCPA and global data privacy laws.
-Version: 3.1.24
+Version: 3.1.25
 Author: Hu-manity.co
 Author URI: https://hu-manity.co/
 Plugin URI: https://cookie-compliance.co/
@@ -120,31 +120,6 @@ class Cookie_Notice {
 	public $db_version;
 
 	/**
-	 * The admin's STORED general.app_blocking preference, remembered before the
-	 * Free-plan quota forces it off in memory for this request.
-	 *
-	 * null  = the quota force was not applied, so options['general']['app_blocking']
-	 *         IS the stored value and nothing needs protecting.
-	 * bool  = the pre-force stored value.
-	 *
-	 * Written in set_status(), which is the only writer that can ARM it (null → bool).
-	 *
-	 * Re-pointed — never armed — by the base posture sync in
-	 * welcome-api.php::get_app_config(), when the Designer API delivers a new
-	 * BannerConfigJSON.blocking while the force is already armed. That value IS the
-	 * stored preference from that moment on, so the guard must protect it rather than
-	 * the pre-pull one; without the re-point the guard would revert a legitimate
-	 * backend `false` to `true`. It stays null if it was null, so a request with no
-	 * quota force never gains an armed guard.
-	 *
-	 * Read by preserve_app_blocking_preference() and by the React save path.
-	 * See #2272 and the guard's own docblock.
-	 *
-	 * @var bool|null
-	 */
-	public $app_blocking_stored = null;
-
-	/**
 	 * Did the constructor load $this->options['general'] from the NETWORK row (true) or a
 	 * site row (false)? update_general_option_keys() keeps the in-memory copy in step only
 	 * with writes to that same row.
@@ -165,12 +140,12 @@ class Cookie_Notice {
 			// Two independent controls, not one (DEC-012):
 			//   app_blocking         POSTURE — hold third-party scripts BEFORE the
 			//                        visitor chooses. Seeds huOptions.blocking.
-			//                        Capped by the Free-plan visit quota.
+			//                        Never touched by the Free-plan visit limit (DEC-057).
 			//   app_blocking_engine  CAPABILITY — the master switch. Seeds
 			//                        huOptions.blockingEngine, which the widget treats
 			//                        as absolute: off means no script is ever held, for
 			//                        any visitor, whatever the privacy signal. Never
-			//                        touched by the quota.
+			//                        touched by the visit limit either.
 			// Blocking happens only when BOTH are on — see blocking_is_active().
 			'app_blocking'			=> true,
 			'app_blocking_engine'	=> true,
@@ -255,7 +230,7 @@ class Cookie_Notice {
 			'threshold_exceeded'	=> false,
 			'activation_datetime'	=> 0
 		],
-		'version'	=> '3.1.24'
+		'version'	=> '3.1.25'
 	];
 
 	/**
@@ -447,19 +422,6 @@ class Cookie_Notice {
 		if ( ! isset( $this->options['general']['see_more_opt']['sync'] ) )
 			$this->options['general']['see_more_opt']['sync'] = $this->defaults['general']['see_more_opt']['sync'];
 
-		// ── Begin app_blocking guard registration (#2272)
-		//
-		// Registered here so the guard is in place before set_status_data()
-		// (plugins_loaded:0) applies the force, and therefore before every write
-		// that could carry it. See preserve_app_blocking_preference().
-		//
-		// Anchored for tests/unit/app-blocking-quota-preservation.php: the callback
-		// is only a guard while something registers it, and without this region the
-		// whole suite stays green with both lines deleted.
-		add_filter( 'pre_update_option_cookie_notice_options', [ $this, 'preserve_app_blocking_preference' ] );
-		add_filter( 'pre_update_site_option_cookie_notice_options', [ $this, 'preserve_app_blocking_preference' ] );
-		// ── End app_blocking guard registration (#2272)
-
 		// actions
 		add_action( 'plugins_loaded', [ $this, 'set_database_version' ], 0 );
 		add_action( 'plugins_loaded', [ $this, 'set_status_data' ], 0 );
@@ -643,30 +605,9 @@ class Cookie_Notice {
 			$status_data = array_merge( $default_data, $status_data );
 		}
 
-		// ── Begin app_blocking quota force (#2272)
-		//
-		// The Free-plan visit limit switches autoblocking off for the REST OF THIS
-		// REQUEST — a runtime overlay, never a change to what the admin asked for.
-		// Remember the stored value first, because a writer that stores a whole row rather
-		// than its own keys can carry the forced false over the admin's choice: the classic
-		// settings and network forms, the CN_DEV_MODE reset and any writer added later.
-		// Every other runtime writer stores only its own keys over a fresh read
-		// (update_general_option_keys()), and the React reset writes the freshly stored
-		// app_blocking with the guard pointed at it (write_with_stored_posture()).
-		// preserve_app_blocking_preference() is the guard that stops the rest; this is
-		// where it learns what to restore.
-		// Remembered ONCE. set_status_data() is re-entrant — the network save path, the
-		// React connection-change refresh and the React save's disconnect status reset
-		// (save_options()) each call it a second time in the same request — and by then
-		// options['general']['app_blocking'] is already the forced false, so re-reading it
-		// here would quietly overwrite the real value with it.
-		if ( $status_data['threshold_exceeded'] ) {
-			if ( $this->app_blocking_stored === null )
-				$this->app_blocking_stored = ! empty( $this->options['general']['app_blocking'] );
-
-			$this->options['general']['app_blocking'] = false;
-		}
-		// ── End app_blocking quota force (#2272)
+		// The Free-plan visit limit changes NO setting here (DEC-057). It is a measurement:
+		// the widget reads it from its own live config and pauses holding for the page; the
+		// admin's app_blocking and app_blocking_engine stay exactly as stored.
 
 		// check status
 		$status = $this->check_status( $status_data['status'] );
@@ -691,71 +632,25 @@ class Cookie_Notice {
 
 	}
 
-	// ── Begin app_blocking preference guard (#2272)
-	/**
-	 * Keep the Free-plan quota from eating the admin's stored autoblocking preference.
-	 *
-	 * The quota force in set_status() is a RUNTIME overlay, but it lands in
-	 * $this->options['general']. A writer that stores a whole row rather than its own keys
-	 * — the classic settings and network forms, the CN_DEV_MODE reset, any writer added
-	 * later — can write the forced false back over what the admin actually chose, and
-	 * nothing restores it when the visits cycle resets. (The other runtime writers store
-	 * only their own keys over a fresh read, update_general_option_keys(), which keeps
-	 * this guard pointed at the stored value when it does not write app_blocking itself.)
-	 *
-	 * Guarding the option rather than the call sites is deliberate — a tenth writer
-	 * added later is covered for free, which patching each of them would not be.
-	 *
-	 * Strictly protective, and narrow on purpose: it only ever turns a false back into
-	 * a true, only while the force is active in THIS request, and only when the stored
-	 * value really was true. So:
-	 *
-	 *   - "Restore defaults" (which writes app_blocking = true) is untouched.
-	 *   - A site that is not over quota is untouched — the flag is null.
-	 *   - An admin who deliberately unchecks the box WHILE over quota has the change
-	 *     discarded. That is the same contract the classic form has had since #2272
-	 *     (over quota it renders the field disabled and omits its sentinel, so
-	 *     validate_options() preserves the DB value): while the quota caps the
-	 *     feature, the stored preference is frozen, not editable.
-	 *
-	 * @param mixed $value Option value about to be written.
-	 * @return mixed
-	 */
-	public function preserve_app_blocking_preference( $value ) {
-		// Force not applied this request, or the stored preference was already false —
-		// nothing to protect either way.
-		if ( $this->app_blocking_stored !== true )
-			return $value;
-
-		// Only touch a write that actually carries the key. A payload without it
-		// falls through to the defaults on the next load, which is already `true`.
-		if ( is_array( $value ) && array_key_exists( 'app_blocking', $value ) && empty( $value['app_blocking'] ) )
-			$value['app_blocking'] = true;
-
-		return $value;
-	}
-	// ── End app_blocking preference guard (#2272)
-
 	// ── Begin blocking_is_active accessor (DEC-012)
 	/**
-	 * Is script blocking actually going to happen on this site right now?
+	 * Do the admin's two stored blocking settings both say "on"?
 	 *
 	 * DEC-012 split one overloaded checkbox into two independent controls, and every
 	 * surface that answers "are we protected?" must read the AND of them — otherwise a
 	 * site with the engine switched off is still reported as protected:
 	 *
-	 *   app_blocking         posture, and quota-capped: already forced false in memory
-	 *                        by set_status() while the Free-plan limit is exceeded
+	 *   app_blocking         posture — hold scripts BEFORE the visitor chooses
 	 *   app_blocking_engine  the master switch; the widget treats huOptions.blockingEngine
 	 *                        as absolute, so off means nothing is held for anybody
 	 *
 	 * ONE accessor, deliberately, for both the render-time gates in
-	 * includes/frontend.php and every admin display surface. Blocking behaviour and the
-	 * reported state cannot then drift apart — which is the whole point of the split.
+	 * includes/frontend.php and every admin display surface.
 	 *
-	 * Reads the in-memory options, so the quota cap is included: this answers "is
-	 * blocking happening", not "what did the admin ask for". For the latter use
-	 * $app_blocking_stored / the raw option.
+	 * The stored settings only, with no visit-limit term (DEC-057). Over the Free limit the
+	 * widget pauses holding from its own live count; the settings do not change. A display
+	 * that answers "is anything held right now" shows that pause separately, from
+	 * threshold_exceeded().
 	 *
 	 * @return bool
 	 */
@@ -2094,9 +1989,17 @@ class Cookie_Notice {
 						$threshold = $cycle_usage['threshold'];
 						$cycle_date = date_i18n( $date_format, $cycle_usage['end_date']->getTimestamp() );
 
-						$this->add_notice( '<div class="cn-notice-text" data-delay="' . esc_attr( $cycle_usage['end_date']->getTimestamp() ) . '"><h2>' . esc_html__( 'Cookie Compliance Warning', 'cookie-notice') . '</h2><p>' . sprintf( __( 'Your website has reached the <b>%1$s visits usage limit for the Cookie Compliance Free Plan</b>. Compliance services such as Consent Record Storage, Autoblocking, and Consent Analytics have been deactivated until current usage cycle ends on %2$s.', 'cookie-notice' ), $threshold, $cycle_date ) . '<br>' . sprintf( __( 'To reactivate compliance services now, <a href="%s" target="_blank">upgrade your domain to a Pro plan.</a>', 'cookie-notice' ) . '</p></div>', $upgrade_link ), 'cn-threshold error is-dismissible', 'div' );
+						$this->add_notice( '<div class="cn-notice-text" data-delay="' . esc_attr( $cycle_usage['end_date']->getTimestamp() ) . '"><h2>' . esc_html__( 'Cookie Compliance Warning', 'cookie-notice') . '</h2><p>' . sprintf( __( 'Your website has reached the <b>%1$s visits usage limit for the Cookie Compliance Free Plan</b>. Until the current usage cycle ends on %2$s, scripts are not held for visitors and banner consents are not recorded. Your settings stay as you set them.', 'cookie-notice' ), $threshold, $cycle_date ) . '<br>' . sprintf( __( 'To resume them now, <a href="%s" target="_blank">upgrade your domain to a Pro plan.</a>', 'cookie-notice' ) . '</p></div>', $upgrade_link ), 'cn-threshold error is-dismissible', 'div' );
 					}
 				}
+			}
+
+			// Form consent cap (DEC-058): on the plugin's own legacy screens only. The React
+			// admin shows its own copy (FormCapNotice.jsx), so it is skipped there.
+			if ( $page === 'cookie-notice' && $this->settings->rendered_ui_mode() === 'legacy' && $this->privacy_consent_logs->form_cap_reached() ) {
+				$upgrade_link = $this->get_url( 'dashboard', '?app-id=' . $this->options['general']['app_id'] . '&open-modal=payment' );
+
+				$this->add_notice( '<div class="cn-notice-text"><h2>' . esc_html__( 'Form consent limit reached', 'cookie-notice' ) . '</h2><p>' . esc_html__( 'Your Free plan keeps 100 form consents. New form consents are not being saved. Upgrade to Professional to save them again.', 'cookie-notice' ) . '<br><a href="' . esc_url( $upgrade_link ) . '" target="_blank">' . esc_html__( 'Upgrade to Professional', 'cookie-notice' ) . '</a></p></div>', 'cn-form-cap', 'div' );
 			}
 
 			// display review notice, for multisite only for network admin area
@@ -2215,40 +2118,6 @@ class Cookie_Notice {
 	}
 
 	/**
-	 * Run $write — a write of cookie_notice_options $row whose app_blocking is the value
-	 * already stored (read fresh, not chosen or forced in this request) — with the #2272
-	 * guard pointed at that value.
-	 *
-	 * preserve_app_blocking_preference() remembers the posture stored when this request
-	 * started and, while the Free-plan force is armed, turns a written false back into it.
-	 * Right for the forced false; wrong for a false another request stored since (a pull
-	 * of the Portal's "off"), which it would flip to true and stage as a push. So the guard
-	 * is pointed at the value being written: for the rest of the request when $network
-	 * names the row $this->options['general'] was loaded from (it is that row's stored
-	 * value from now on), for this write only otherwise. Not armed, or no app_blocking in
-	 * $row: $write runs untouched.
-	 *
-	 * @param array    $row     The row $write stores.
-	 * @param bool     $network The row's scope.
-	 * @param callable $write
-	 * @return void
-	 */
-	public function write_with_stored_posture( array $row, $network, callable $write ) {
-		$guard   = $this->app_blocking_stored;
-		$repoint = $guard !== null && array_key_exists( 'app_blocking', $row );
-
-		if ( $repoint )
-			$this->app_blocking_stored = ! empty( $row['app_blocking'] );
-
-		try {
-			$write();
-		} finally {
-			if ( $repoint && $this->general_from_network !== (bool) $network )
-				$this->app_blocking_stored = $guard;
-		}
-	}
-
-	/**
 	 * Change only $changes in the stored cookie_notice_options row, read fresh.
 	 *
 	 * Writing $this->options['general'] stores the WHOLE row as this request loaded it, so a
@@ -2261,11 +2130,6 @@ class Cookie_Notice {
 	 * did. When this is the row $this->options['general'] was loaded from, it takes the same
 	 * changes (unless $sync_memory is false), so the rest of the request agrees with what was
 	 * stored.
-	 *
-	 * The #2272 guard (preserve_app_blocking_preference()) runs on this write too. When
-	 * $changes do not carry app_blocking, the value written is the one already stored, and
-	 * the guard must not turn it back into the true it remembered at request start — see
-	 * write_with_stored_posture().
 	 *
 	 * Not atomic: a write landing between this read and this write still loses. It narrows the
 	 * window from the whole request to these few lines.
@@ -2290,15 +2154,7 @@ class Cookie_Notice {
 		if ( $owned_only )
 			$row = array_intersect_key( $row, array_flip( self::$plugin_owned_fields ) );
 
-		$write = function () use ( $row, $network ) {
-			Cookie_Notice_Store::set( 'cookie_notice_options', $row, $network );
-		};
-
-		// Without app_blocking in $changes, the row carries the posture as stored.
-		if ( array_key_exists( 'app_blocking', $changes ) )
-			$write();
-		else
-			$this->write_with_stored_posture( $row, $network, $write );
+		Cookie_Notice_Store::set( 'cookie_notice_options', $row, $network );
 
 		if ( $sync_memory && $same_row )
 			$this->options['general'] = $this->merge_general_options( $this->options['general'], $changes );

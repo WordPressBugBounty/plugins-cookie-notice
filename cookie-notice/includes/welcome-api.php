@@ -2934,8 +2934,8 @@ class Cookie_Notice_Welcome_API {
 	/**
 	 * Adds the site's Autoblocking setting to a new app's quick_config body as its base posture
 	 * (BannerConfigJSON.blocking), so the Admin Portal shows what this site runs from the start
-	 * instead of "Not set". It is the stored preference, never a value the Free-plan quota forced
-	 * off for this request. Visitors see no change: the banner reads app_blocking either way, and
+	 * instead of "Not set". It is the stored preference (the Free visit limit never changes it,
+	 * DEC-057). Visitors see no change: the banner reads app_blocking either way, and
 	 * the config pull after the create finds the same value and writes nothing. A posture the
 	 * body already carries is kept.
 	 *
@@ -2948,7 +2948,7 @@ class Cookie_Notice_Welcome_API {
 		$params['config'] = isset( $params['config'] ) ? (object) $params['config'] : new stdClass();
 
 		if ( ! isset( $params['config']->blocking ) )
-			$params['config']->blocking = $cn->app_blocking_stored !== null ? (bool) $cn->app_blocking_stored : ! empty( $cn->options['general']['app_blocking'] );
+			$params['config']->blocking = ! empty( $cn->options['general']['app_blocking'] );
 
 		return $params;
 	}
@@ -3706,9 +3706,10 @@ class Cookie_Notice_Welcome_API {
 	/**
 	 * Get privacy consent logs.
 	 *
-	 * @return string|array
+	 * @param array $args_override Request arguments (e.g. a shorter timeout).
+	 * @return string|array|WP_Error
 	 */
-	public function get_privacy_consent_logs() {
+	public function get_privacy_consent_logs( $args_override = [] ) {
 		// get main instance
 		$cn = Cookie_Notice();
 
@@ -3726,7 +3727,8 @@ class Cookie_Notice_Welcome_API {
 				'AppID'			=> $cn->options['general']['app_id'],
 				'AppSecretKey'	=> $cn->options['general']['app_key'],
 				'Latest'		=> 100
-			]
+			],
+			$args_override
 		);
 
 		// ── Begin consent-log unreachable guard ──────────────────────────────
@@ -4044,7 +4046,7 @@ class Cookie_Notice_Welcome_API {
 		// Same shape as get_app_config()'s gate, for the same reason — this writes
 		// cookie_notice_app_analytics and cookie_notice_status network-wide off the same
 		// unforgeable predicate, and cookie_notice_status carries threshold_exceeded, which
-		// the #2272 force reads to switch autoblocking off. Today it is unreachable by a
+		// the admin screens report as the visit-limit pause. Today it is unreachable by a
 		// manage_options-only actor only TRANSITIVELY (both non-cron callers sit behind an
 		// is_array( $app_data ) check that now fails when get_app_config() refuses), which is
 		// not a property to rely on.
@@ -4157,8 +4159,8 @@ class Cookie_Notice_Welcome_API {
 				// inherit whatever was there. That matters on exactly one path and it is
 				// a paying one: a Free site that was over its limit upgrades to Pro, the
 				// subscription is no longer 'basic', and the stale true would persist —
-				// leaving app_blocking forced off (the quota force in cookie-notice.php)
-				// on a site that just paid to have it on.
+				// leaving the admin screens reporting a pause on a site that just paid to
+				// lift it.
 				//
 				// A plan with no threshold cannot exceed one, so false is not a reset
 				// here, it is the answer.
@@ -4448,11 +4450,8 @@ class Cookie_Notice_Welcome_API {
 		if ( ! $this->may_push_base_posture( $network, $app_id ) )
 			return;
 
-		// $value is post-filter: preserve_app_blocking_preference() runs on
-		// pre_update_option_* / pre_update_site_option_*, so the #2272 quota force has
-		// already been restored to the admin's stored preference by the time this reads
-		// it. That filter is therefore what keeps a forced false out of the backend
-		// record, and there is deliberately no second quota gate here to obscure it.
+		// $value is the row being stored. The Free visit limit never writes app_blocking
+		// (DEC-057), so this is always the admin's own choice.
 		$posture = ! empty( $value['app_blocking'] );
 
 		if ( isset( $this->staged_base_posture[ $scope ] ) ) {
@@ -5323,37 +5322,16 @@ class Cookie_Notice_Welcome_API {
 				$wp_options   = Cookie_Notice_Store::get( 'cookie_notice_options', [], $network );
 
 				// Only write on a real change — a config pull runs on cron and on every admin
-				// visit, and an unconditional update_option() would fire the #2272 guard and
-				// every other pre_update filter on every pull for no reason. $wp_options is the
+				// visit, and an unconditional update_option() would fire every pre_update
+				// filter on every pull for no reason. $wp_options is the
 				// request's cached copy: if another request changed app_blocking since, either
 				// the fresh write below lands the backend value or core skips it as identical; a
 				// change the cache hides is left standing, to the request that made it.
 				if ( is_array( $wp_options ) && ( ! array_key_exists( 'app_blocking', $wp_options ) || (bool) $wp_options['app_blocking'] !== $api_blocking ) ) {
-					// #2272 COLLISION, handled here rather than discovered later.
-					// preserve_app_blocking_preference() is registered on
-					// pre_update_option_cookie_notice_options and rewrites app_blocking back
-					// to `true` on any write carrying the key while the Free-plan quota force
-					// is armed. It exists to stop the forced `false` leaking into storage, and
-					// it cannot tell that apart from a genuine new preference arriving here —
-					// so without this, a backend `false` on an over-quota site would be
-					// silently reverted to `true`.
-					//
-					// Re-point the guard at the value the backend just delivered: that IS the
-					// stored preference from now on, so the write survives and the guard goes
-					// on protecting the right value for the rest of the request. Guarded on
-					// "armed" because setting it from null would arm a guard that should stay
-					// inert and could then flip a later, legitimate save in the same request.
-					$force_armed = ( $cn->app_blocking_stored !== null );
-
-					if ( $force_armed )
-						$cn->app_blocking_stored = $api_blocking;
-					else
-						// Not armed: keep the in-memory copy consistent for the rest of this
-						// request. While the force IS armed we must leave it alone — the quota
-						// overlay outranks both the admin and the portal for this request. So the
-						// write below is told not to touch the in-memory copy ($sync_memory false):
-						// this line is the only in-memory change the sync makes.
-						$cn->options['general']['app_blocking'] = $api_blocking;
+					// Keep the in-memory copy consistent for the rest of this request. The write
+					// below is told not to touch it ($sync_memory false): this line is the only
+					// in-memory change the sync makes.
+					$cn->options['general']['app_blocking'] = $api_blocking;
 
 					// Stops the re-entrancy described above: the nested pass reaches this region
 					// and skips it, so the recursion terminates at depth 2. Reset in a finally so

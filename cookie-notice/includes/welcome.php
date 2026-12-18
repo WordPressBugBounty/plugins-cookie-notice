@@ -365,7 +365,7 @@ class Cookie_Notice_Welcome {
 											<p class="cn-included"><span class="cn-icon"></span>' . esc_html__( 'Consent Analytics Dashboard', 'cookie-notice' ) . '</p>
 											<p class="cn-excluded"><span class="cn-icon"></span>' . sprintf( esc_html__( '%s1,000%s visits per 30-day cycle', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
 											<p class="cn-excluded"><span class="cn-icon"></span>' . sprintf( esc_html__( 'Latest %s100%s privacy consents viewable', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
-											<p class="cn-excluded"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sFacebook & Microsoft%s consent modes', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
+											<p class="cn-excluded"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sMeta & Microsoft%s consent modes', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
 											<p class="cn-excluded"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sGeolocation%s support', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
 											<p class="cn-excluded"><span class="cn-icon"></span>' . sprintf( esc_html__( '%s1 additional%s language', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
 											<p class="cn-excluded"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sStandard%s Support', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
@@ -398,7 +398,7 @@ class Cookie_Notice_Welcome {
 											<p class="cn-included"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sUnlimited%s visits', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
 											<p class="cn-included"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sFull%s privacy consent history', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
 											<p class="cn-included"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sConsent history%s beyond 7 days', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
-											<p class="cn-included"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sFacebook & Microsoft%s consent modes', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
+											<p class="cn-included"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sMeta & Microsoft%s consent modes', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
 											<p class="cn-included"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sGeolocation%s support', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
 											<p class="cn-included"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sUnlimited%s languages', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
 											<p class="cn-included"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sPriority%s Support', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
@@ -483,6 +483,12 @@ class Cookie_Notice_Welcome {
 			} elseif ( $screen === 'configure' ) {
 				$position = $this->setup_position();
 
+				// The wizard runs before the engine is known (a new app starts on the New engine), and Count scroll,
+				// Count click and Lock page until a choice are read only by the Classic banner (Web Channel v2.4
+				// src/ui/banner.ts ignores onClick, onScroll and uiBlocking). So they are not offered here; they can
+				// still be set in the dashboard on the Classic engine. The configure save writes each of them only
+				// when posted (welcome-api.php), so a form without them changes nothing else.
+
 				$html .= '
 				<div class="cn-sidebar cn-sidebar-left has-loader cn-theme-light">
 					<div class="cn-inner">
@@ -541,9 +547,6 @@ class Cookie_Notice_Welcome {
 											<div class="cn-field cn-field-checkbox">
 												<label>' . esc_html__( 'Select basic consent options:', 'cookie-notice' ) . '</label>
 												<div class="cn-checkbox-wrapper">
-													<label for="cn_on_scroll"><input id="cn_on_scroll" type="checkbox" name="cn_on_scroll" value="1"><span>' . esc_html__( 'Consent on Scroll', 'cookie-notice' ) . '</span></label>
-													<label for="cn_on_click"><input id="cn_on_click" type="checkbox" name="cn_on_click" value="1"><span>' . esc_html__( 'Consent on Click', 'cookie-notice' ) . '</span></label>
-													<label for="cn_ui_blocking"><input id="cn_ui_blocking" type="checkbox" name="cn_ui_blocking" value="1"><span>' . esc_html__( 'UI Blocking', 'cookie-notice' ) . '</span></label>
 													<input type="hidden" name="cn_revoke_consent" value="0">
 													<label for="cn_revoke_consent"><input id="cn_revoke_consent" type="checkbox" name="cn_revoke_consent" value="1" checked><span>' . esc_html__( 'Update consent', 'cookie-notice' ) . '</span></label>
 												</div>

@@ -854,7 +854,7 @@ class Cookie_Notice_Settings {
 								<p class="' . ( $subscription === 'pro' ? 'cn-active' : 'cn-inactive' ) . '"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sUnlimited%s visits', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
 								<p class="' . ( $subscription === 'pro' ? 'cn-active' : 'cn-inactive' ) . '"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sFull%s privacy consent history', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
 								<p class="' . ( $subscription === 'pro' ? 'cn-active' : 'cn-inactive' ) . '"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sConsent history%s beyond 7 days', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
-								<p class="' . ( $subscription === 'pro' ? 'cn-active' : 'cn-inactive' ) . '"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sFacebook & Microsoft%s consent modes', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
+								<p class="' . ( $subscription === 'pro' ? 'cn-active' : 'cn-inactive' ) . '"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sMeta & Microsoft%s consent modes', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
 								<p class="' . ( $subscription === 'pro' ? 'cn-active' : 'cn-inactive' ) . '"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sGeolocation%s support', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
 								<p class="' . ( $subscription === 'pro' ? 'cn-active' : 'cn-inactive' ) . '"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sUnlimited%s languages', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
 								<p class="' . ( $subscription === 'pro' ? 'cn-active' : 'cn-inactive' ) . '"><span class="cn-icon"></span>' . sprintf( esc_html__( '%sPriority%s Support', 'cookie-notice' ), '<b>', '</b>' ) . '</p>
@@ -1117,8 +1117,8 @@ class Cookie_Notice_Settings {
 			add_settings_section( 'cookie_notice_configuration', esc_html__( 'Notice Settings', 'cookie-notice' ), '', 'cookie_notice_options', [ 'before_section' => '<div class="%s">', 'after_section' => '</div>', 'section_class' => 'cn-section-container notice-section' ] );
 			add_settings_field( 'cn_message_text', esc_html__( 'Message', 'cookie-notice' ), [ $this, 'cn_message_text' ], 'cookie_notice_options', 'cookie_notice_configuration' );
 			add_settings_field( 'cn_accept_text', esc_html__( 'Button text', 'cookie-notice' ), [ $this, 'cn_accept_text' ], 'cookie_notice_options', 'cookie_notice_configuration' );
-			add_settings_field( 'cn_see_more', esc_html__( 'Privacy policy', 'cookie-notice' ), [ $this, 'cn_see_more' ], 'cookie_notice_options', 'cookie_notice_configuration' );
-			add_settings_field( 'cn_refuse_opt', esc_html__( 'Refuse consent', 'cookie-notice' ), [ $this, 'cn_refuse_opt' ], 'cookie_notice_options', 'cookie_notice_configuration' );
+			add_settings_field( 'cn_see_more', esc_html__( 'Policy links', 'cookie-notice' ), [ $this, 'cn_see_more' ], 'cookie_notice_options', 'cookie_notice_configuration' );
+			add_settings_field( 'cn_refuse_opt', esc_html__( 'Reject button', 'cookie-notice' ), [ $this, 'cn_refuse_opt' ], 'cookie_notice_options', 'cookie_notice_configuration' );
 			add_settings_field( 'cn_revoke_opt', esc_html__( 'Update consent', 'cookie-notice' ), [ $this, 'cn_revoke_opt' ], 'cookie_notice_options', 'cookie_notice_configuration' );
 			// Engine first, then posture — same pair as the connected branch above, so
 			// the two controls are never rendered apart. Both fields carry their own
@@ -1128,8 +1128,8 @@ class Cookie_Notice_Settings {
 			add_settings_field( 'cn_refuse_code', esc_html__( 'Script blocking', 'cookie-notice' ), [ $this, 'cn_refuse_code' ], 'cookie_notice_options', 'cookie_notice_configuration' );
 			add_settings_field( 'cn_pro_features_locked', esc_html__( 'Free with an account', 'cookie-notice' ), [ $this, 'cn_pro_features_locked' ], 'cookie_notice_options', 'cookie_notice_configuration' );
 			add_settings_field( 'cn_redirection', esc_html__( 'Reloading', 'cookie-notice' ), [ $this, 'cn_redirection' ], 'cookie_notice_options', 'cookie_notice_configuration' );
-			add_settings_field( 'cn_on_scroll', esc_html__( 'On scroll', 'cookie-notice' ), [ $this, 'cn_on_scroll' ], 'cookie_notice_options', 'cookie_notice_configuration' );
-			add_settings_field( 'cn_on_click', esc_html__( 'On click', 'cookie-notice' ), [ $this, 'cn_on_click' ], 'cookie_notice_options', 'cookie_notice_configuration' );
+			add_settings_field( 'cn_on_scroll', esc_html__( 'Count scroll as consent', 'cookie-notice' ), [ $this, 'cn_on_scroll' ], 'cookie_notice_options', 'cookie_notice_configuration' );
+			add_settings_field( 'cn_on_click', esc_html__( 'Count click as consent', 'cookie-notice' ), [ $this, 'cn_on_click' ], 'cookie_notice_options', 'cookie_notice_configuration' );
 			add_settings_field( 'cn_time', esc_html__( 'Accepted expiry', 'cookie-notice' ), [ $this, 'cn_time' ], 'cookie_notice_options', 'cookie_notice_configuration' );
 			add_settings_field( 'cn_time_rejected', esc_html__( 'Rejected expiry', 'cookie-notice' ), [ $this, 'cn_time_rejected' ], 'cookie_notice_options', 'cookie_notice_configuration' );
 			add_settings_field( 'cn_conditional_display', esc_html__( 'Conditional display', 'cookie-notice' ), [ $this, 'cn_conditional_display' ], 'cookie_notice_options', 'cookie_notice_configuration' );
@@ -1252,17 +1252,25 @@ class Cookie_Notice_Settings {
 		// leaving the literal word "Active". So a site with autoblocking switched off was
 		// told, on the settings page, that it was blocking.
 		//
-		// Report the effective state instead: the AND of both controls, quota included,
-		// via the one accessor every other surface now uses.
-		if ( $threshold_exceeded ) {
-			// Quota cap — temporary, and the field's own description says why.
+		// Report the effective state instead. The engine switched off comes first: it is the
+		// admin's own setting, and "upgrade to resume" would not turn anything back on
+		// (same order as the dashboard box, dashboard.php). Then the visit-limit pause, on
+		// its own: over the Free limit nothing is held for visitors whatever the posture
+		// says (DEC-057), and the settings are unchanged. Otherwise the AND of both stored
+		// controls, via the one accessor every other surface uses.
+		if ( empty( $cn->options['general']['app_blocking_engine'] ) ) {
+			// Engine off — the admin's own choice, not a fault.
+			$blocking_status_class = 'cn-inactive';
+			$blocking_status_label = __( 'Off', 'cookie-notice' );
+		} elseif ( $threshold_exceeded ) {
+			// Visit limit — temporary; holding resumes at the next cycle or on upgrade.
 			$blocking_status_class = 'cn-pending';
-			$blocking_status_label = __( 'Paused', 'cookie-notice' );
+			$blocking_status_label = __( 'Paused — visit limit reached, upgrade to resume', 'cookie-notice' );
 		} elseif ( $cn->blocking_is_active() ) {
 			$blocking_status_class = 'cn-active';
 			$blocking_status_label = __( 'Active', 'cookie-notice' );
 		} else {
-			// Either control off — the admin's own choice, not a fault.
+			// Posture off — the admin's own choice, not a fault.
 			$blocking_status_class = 'cn-inactive';
 			$blocking_status_label = __( 'Off', 'cookie-notice' );
 		}
@@ -1433,8 +1441,7 @@ class Cookie_Notice_Settings {
 	 * huOptions.blockingEngine as absolute, so off means nothing is held for anybody.
 	 *
 	 * The sentinel is emitted UNCONDITIONALLY, and that exactly matches this field
-	 * having no disabled() condition — the Free-plan quota caps the posture, never the
-	 * engine. Keeping "sentinel emitted" and "value submittable" the same predicate is
+	 * having no disabled() condition, as the posture's field has none either. Keeping "sentinel emitted" and "value submittable" the same predicate is
 	 * the whole #2272 contract: a sentinel without a submittable field persists false
 	 * on every save, and a submittable field without a sentinel is inert (a checked box
 	 * posts the string '1', which multi_array_merge()'s type-strict test discards
@@ -1458,10 +1465,10 @@ class Cookie_Notice_Settings {
 	/**
 	 * App autoblocking option — the POSTURE (DEC-012).
 	 *
-	 * Deliberately NOT rendered disabled when the engine is off. A second disabled()
-	 * condition without a matching condition on the sentinel above would recreate
-	 * #2272 and destroy this stored preference on every save; the explanatory note
-	 * says the same thing without touching what is stored.
+	 * Never rendered disabled — not when the engine is off, and not over the Free visit
+	 * limit (DEC-057). A disabled() condition without a matching condition on the sentinel
+	 * would recreate #2272 and destroy this stored preference on every save; the notes
+	 * below say why the setting has no effect right now without touching what is stored.
 	 *
 	 * @return void
 	 */
@@ -1469,17 +1476,16 @@ class Cookie_Notice_Settings {
 		// get main instance
 		$cn = Cookie_Notice();
 
-		$threshold_exceeded = $cn->threshold_exceeded();
-		$engine_off         = empty( $cn->options['general']['app_blocking_engine'] );
+		$engine_off = empty( $cn->options['general']['app_blocking_engine'] );
 
 		echo '
-		<div id="cn_app_blocking"' . ( $threshold_exceeded ? ' class="cn-option-disabled"' : '' ) . '>
+		<div id="cn_app_blocking">
 			<label>' .
-			( ! $threshold_exceeded ? '<input type="hidden" name="cookie_notice_options[app_blocking_rendered]" value="1" />' : '' ) .
-			'<input type="checkbox" name="cookie_notice_options[app_blocking]" value="1" ' . checked( true, $cn->options['general']['app_blocking'], false ) . ' ' . disabled( $threshold_exceeded, true, false ) . ' />' . esc_html__( 'Enable to automatically block 3rd party scripts before user consent is set.', 'cookie-notice' ) . '</label>
-			<p class="description">' . esc_html__( 'Block before consent. Holds third-party scripts until the visitor makes a choice. With this off, scripts load immediately; once the visitor chooses, their choice is enforced either way.', 'cookie-notice' ) . '</p>' .
+			'<input type="hidden" name="cookie_notice_options[app_blocking_rendered]" value="1" />' .
+			'<input type="checkbox" name="cookie_notice_options[app_blocking]" value="1" ' . checked( true, $cn->options['general']['app_blocking'], false ) . ' />' . esc_html__( 'Enable to automatically block 3rd party scripts before user consent is set.', 'cookie-notice' ) . '</label>
+			<p class="description">' . esc_html__( 'Block before consent. Holds third-party scripts until the visitor makes a choice. With this off, scripts load immediately, except where a region rule or a privacy signal still holds them until the visitor chooses; once the visitor chooses, their choice is enforced either way.', 'cookie-notice' ) . '</p>' .
 			( $engine_off ? '<p class="description"><span class="cn-warning">*</span> ' . esc_html__( 'No effect while the script blocking engine is off.', 'cookie-notice' ) . '</p>' : '' ) .
-			( $threshold_exceeded ? '<p class="description"><span class="cn-warning">*</span> ' . esc_html__( 'This option has been temporarily disabled because your website has reached the usage limit for the Cookie Compliance Free Plan. It will become available again when the current visits cycle resets or you upgrade your website to a Professional plan.', 'cookie-notice' ) . '</p>' : '' ) .
+			( $cn->threshold_exceeded() ? '<p class="description"><span class="cn-warning">*</span> ' . esc_html__( 'Paused — visit limit reached, upgrade to resume. Scripts are not held for visitors until your next visit cycle. Your setting stays as you set it.', 'cookie-notice' ) . '</p>' : '' ) .
 		'</div>';
 	}
 
@@ -1733,11 +1739,11 @@ class Cookie_Notice_Settings {
 
 		echo '
 		<fieldset>
-			<label><input id="cn_refuse_opt" type="checkbox" name="cookie_notice_options[refuse_opt]" value="1" ' . checked( true, $cn->options['general']['refuse_opt'], false ) . ' />' . esc_html__( 'Enable to give to the user the possibility to refuse third party non functional cookies.', 'cookie-notice' ) . '</label>
+			<label><input id="cn_refuse_opt" type="checkbox" name="cookie_notice_options[refuse_opt]" value="1" ' . checked( true, $cn->options['general']['refuse_opt'], false ) . ' />' . esc_html__( 'Enable to give the visitor a button to reject third party non functional cookies.', 'cookie-notice' ) . '</label>
 			<div id="cn_refuse_opt_container"' . ( empty( $cn->options['general']['refuse_opt'] ) ? ' style="display: none"' : '' ) . ' class="cn_fieldset_content">
 				<div id="cn_refuse_text">
 					<input type="text" class="regular-text" name="cookie_notice_options[refuse_text]" value="' . esc_attr( $cn->options['general']['refuse_text'] ) . '" />
-					<p class="description">' . esc_html__( 'The text of the button to refuse the consent.', 'cookie-notice' ) . '</p>
+					<p class="description">' . esc_html__( 'The text of the reject button.', 'cookie-notice' ) . '</p>
 				</div>
 			</div>
 		</fieldset>';
@@ -1770,7 +1776,10 @@ class Cookie_Notice_Settings {
 					<textarea name="cookie_notice_options[refuse_code]" class="large-text" cols="50" rows="8">' . esc_textarea( html_entity_decode( trim( wp_kses( $cn->options['general']['refuse_code'], $cn->get_allowed_html( 'body' ) ) ) ) ) . '</textarea>
 				</div>
 			</div>
-			<p class="description">' . esc_html__( 'Enter non functional cookies Javascript code here (for e.g. Google Analitycs) to be used after the visitor consent is given.', 'cookie-notice' ) . '</p>
+			<p class="description">' . ( $this->compliance_active()
+				// Active: the front end prints these on every visit (frontend.php wp_print_footer_scripts() / wp_print_header_scripts(): cookies_accepted() || compliance), so only the widget can hold them.
+				? esc_html__( 'Code added here is printed on every visit, before the visitor chooses. Cookie Compliance can hold it only if the banner script recognises the code.', 'cookie-notice' )
+				: esc_html__( 'Enter non functional cookies Javascript code here (for e.g. Google Analitycs) to be used after the visitor consent is given.', 'cookie-notice' ) ) . '</p>
 		</div>';
 	}
 
@@ -1808,7 +1817,7 @@ class Cookie_Notice_Settings {
 
 		echo '
 		<fieldset id="cn_revoke_opt">
-			<label><input id="cn_revoke_cookies" type="checkbox" name="cookie_notice_options[revoke_cookies]" value="1" ' . checked( true, $cn->options['general']['revoke_cookies'], false ) . ' />' . sprintf( esc_html__( 'Enable Update consent so visitors can reopen the banner and change their consent %s(requires "Refuse consent" option enabled)%s.', 'cookie-notice' ), '<i>', '</i>' ) . '</label>
+			<label><input id="cn_revoke_cookies" type="checkbox" name="cookie_notice_options[revoke_cookies]" value="1" ' . checked( true, $cn->options['general']['revoke_cookies'], false ) . ' />' . sprintf( esc_html__( 'Enable Update consent so visitors can reopen the banner and change their consent %s(requires "Reject button" option enabled)%s.', 'cookie-notice' ), '<i>', '</i>' ) . '</label>
 			<div id="cn_revoke_opt_container"' . ( $cn->options['general']['revoke_cookies'] ? '' : ' style="display: none"' ) . ' class="cn_fieldset_content">
 				<textarea name="cookie_notice_options[revoke_message_text]" class="large-text" cols="50" rows="2">' . esc_textarea( $cn->options['general']['revoke_message_text'] ) . '</textarea>
 				<p class="description">' . esc_html__( 'Enter the Update consent message.', 'cookie-notice' ) . '</p>
@@ -1865,7 +1874,7 @@ class Cookie_Notice_Settings {
 
 		echo '
 		<fieldset>
-			<label><input id="cn_see_more" type="checkbox" name="cookie_notice_options[see_more]" value="1" ' . checked( true, $cn->options['general']['see_more'], false ) . ' />' . esc_html__( 'Enable privacy policy link.', 'cookie-notice' ) . '</label>
+			<label><input id="cn_see_more" type="checkbox" name="cookie_notice_options[see_more]" value="1" ' . checked( true, $cn->options['general']['see_more'], false ) . ' />' . esc_html__( 'Show Privacy Policy link.', 'cookie-notice' ) . '</label>
 			<div id="cn_see_more_opt"' . ( empty( $cn->options['general']['see_more'] ) ? ' style="display: none"' : '' ) . ' class="cn_fieldset_content">
 				<input type="text" class="regular-text" name="cookie_notice_options[see_more_opt][text]" value="' . esc_attr( $cn->options['general']['see_more_opt']['text'] ) . '" />
 				<p class="description">' . esc_html__( 'The text of the privacy policy button.', 'cookie-notice' ) . '</p>
@@ -2041,7 +2050,7 @@ class Cookie_Notice_Settings {
 
 		echo '
 		<fieldset>
-			<label><input id="cn_on_scroll" type="checkbox" name="cookie_notice_options[on_scroll]" value="1" ' . checked( true, $cn->options['general']['on_scroll'], false ) . ' />' . esc_html__( 'Enable to accept the notice when user scrolls.', 'cookie-notice' ) . '</label>
+			<label><input id="cn_on_scroll" type="checkbox" name="cookie_notice_options[on_scroll]" value="1" ' . checked( true, $cn->options['general']['on_scroll'], false ) . ' />' . esc_html__( 'Counts a visitor scrolling as consent, the same as pressing the accept button. Leave off under GDPR, UK PECR, LGPD and POPIA.', 'cookie-notice' ) . '</label>
 			<div id="cn_on_scroll_offset"' . ( empty( $cn->options['general']['on_scroll'] ) ? ' style="display: none"' : '' ) . ' class="cn_fieldset_content">
 				<input type="number" min="0" class="small-text" name="cookie_notice_options[on_scroll_offset]" value="' . esc_attr( $cn->options['general']['on_scroll_offset'] ) . '" /> <span>px</span>
 				<p class="description">' . esc_html__( 'Number of pixels user has to scroll to accept the notice and make it disappear.', 'cookie-notice' ) . '</p>
@@ -2057,7 +2066,7 @@ class Cookie_Notice_Settings {
 	public function cn_on_click() {
 		echo '
 		<div id="cn_on_click">
-			<label><input type="checkbox" name="cookie_notice_options[on_click]" value="1" ' . checked( true, Cookie_Notice()->options['general']['on_click'], false ) . ' />' . esc_html__( 'Enable to accept the notice on any click on the page.', 'cookie-notice' ) . '</label>
+			<label><input type="checkbox" name="cookie_notice_options[on_click]" value="1" ' . checked( true, Cookie_Notice()->options['general']['on_click'], false ) . ' />' . esc_html__( 'Counts a click anywhere on the page outside the banner as consent, the same as pressing the accept button. Leave off under GDPR, UK PECR, LGPD and POPIA.', 'cookie-notice' ) . '</label>
 		</div>';
 	}
 
@@ -2426,10 +2435,9 @@ class Cookie_Notice_Settings {
 	}
 
 	/**
-	 * The plugin options as the React admin sees them: the general row, with the STORED
-	 * Autoblocking preference instead of the over-quota-forced runtime value set_status()
-	 * leaves in $cn->options. The React toggle shows what the admin chose and a save reply
-	 * reports the stored row, so the two agree and no reply flips the toggle.
+	 * The plugin options as the React admin sees them: the stored general row. The React
+	 * toggle shows what the admin chose and a save reply reports the stored row, so the two
+	 * agree and no reply flips the toggle.
 	 *
 	 * One builder for the page bootstrap (cnReactData.options) and its re-read
 	 * (react-admin-ajax.php get_plugin_options()), so both expose exactly the same fields.
@@ -2442,10 +2450,6 @@ class Cookie_Notice_Settings {
 	 * the network admin screen, or an AJAX cn_network claim vetted by
 	 * Cookie_Notice::enforce_network_scope() — and the site row otherwise, which is what
 	 * the settings page loads in every case.
-	 *
-	 * Read from the database, app_blocking is the stored preference: the Free-plan quota
-	 * force only ever lands in memory, and preserve_app_blocking_preference() keeps it out
-	 * of the row.
 	 *
 	 * For the same reason app_id is the STORED id, so under CN_DEV_MODE the ?cn_tier
 	 * override (Cookie_Notice::maybe_apply_dev_tier_override(), in memory only) does not
@@ -2615,7 +2619,7 @@ class Cookie_Notice_Settings {
 	/**
 	 * The options row a React "Reset to defaults" writes: the defaults, keeping the
 	 * connection, the admin UI mode, the network switches, the Protection-tab blocking
-	 * switches (frozen while the Free-plan limit is exceeded, #2272) and the plugin's own
+	 * switches and the plugin's own
 	 * notice bookkeeping. Legacy's reset (validate_options) instead disconnects the site
 	 * and returns it to the legacy screen; the React one does not (decision 2026-10-05).
 	 *
@@ -2716,14 +2720,13 @@ class Cookie_Notice_Settings {
 			// set via the React path (field partition: app_blocking is plugin-owned but the
 			// legacy form does not always render the checkbox, e.g. when connected). See #2272.
 			if ( isset( $input['app_blocking_rendered'] ) ) {
-				// Checkbox was rendered and enabled — honour the submitted value (absent = unchecked = false).
-				$input['app_blocking'] = isset( $input['app_blocking'] ) && ! $cn->threshold_exceeded();
+				// Checkbox was rendered — honour the submitted value (absent = unchecked = false).
+				// Over the Free visit limit too: the limit never changes this setting (DEC-057).
+				$input['app_blocking'] = isset( $input['app_blocking'] );
 			} else {
-				// Sentinel absent, which means one of two things. Either the field was
-				// never rendered — the Cookie Consent Settings section is registered only
-				// while the compliance status is active — or the quota suppressed it,
-				// since cn_app_blocking() emits the sentinel only when the threshold is
-				// not exceeded. Preserve the DB value via the preservation loop below.
+				// Sentinel absent: the field was never rendered — the Cookie Consent Settings
+				// section is registered only while the compliance status is active. Preserve
+				// the DB value via the preservation loop below.
 				//
 				// Not the network-admin or global_override screens: cn-options-disabled
 				// is styling only ( opacity + pointer-events, css/admin.css:105-115 ), so
@@ -2739,9 +2742,8 @@ class Cookie_Notice_Settings {
 			// much the worse of the two here — blockingEngine: false is absolute in the
 			// widget, with no post-boot writer to undo it.
 			//
-			// The one difference is the predicate. cn_app_blocking_engine() has no
-			// disabled() condition (the Free-plan quota caps the posture, not the
-			// engine), so it emits its sentinel unconditionally. A missing sentinel can
+			// cn_app_blocking_engine() has no disabled() condition, so it emits its
+			// sentinel unconditionally. A missing sentinel can
 			// therefore only mean the field was not rendered at all: the Cookie Consent
 			// Settings section is registered only while the compliance status is active,
 			// and any future form that omits the field lands here too. Preserve the
@@ -3339,8 +3341,8 @@ class Cookie_Notice_Settings {
 					'subscription'       => $cn->get_subscription(),
 					'app_id'             => $cn->options['general']['app_id'],
 					'version'            => $cn->defaults['version'],
-					// The stored row with the STORED Autoblocking preference (react_options());
-					// blockingPaused says that preference is frozen and not in effect;
+					// The stored row (react_options()); blockingPaused says the Free visit
+					// limit has paused holding (the settings are unchanged and editable);
 					// complianceActive whether the widget that blocks is printed at all.
 					'options'            => $this->react_options(),
 					'blockingPaused'     => (bool) $cn->threshold_exceeded(),

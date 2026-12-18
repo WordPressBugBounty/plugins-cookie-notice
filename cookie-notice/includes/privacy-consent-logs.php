@@ -11,6 +11,12 @@ if ( ! defined( 'ABSPATH' ) )
 class Cookie_Notice_Privacy_Consent_logs {
 
 	/**
+	 * Form consents a Free app keeps. The platform stores no more once it holds this many
+	 * (save_privacy_consent: not Pro and latest_privacy_consent count >= 100). DEC-058.
+	 */
+	const FORM_CAP = 100;
+
+	/**
 	 * Class constructor.
 	 *
 	 * @return void
@@ -53,6 +59,44 @@ class Cookie_Notice_Privacy_Consent_logs {
 			wp_send_json_success( $this->get_privacy_consent_logs_table( $data ) );
 		else
 			wp_send_json_error( $data );
+	}
+
+	/**
+	 * Has this Free app reached its form consent cap, so new form consents are not saved?
+	 *
+	 * Reads the existing consent-logs request (Latest = 100). 100 rows back on a Free app
+	 * means the platform holds its cap. Pro has no cap, so the plan is read live on every
+	 * call and never cached; an upgrade hides the notice on the next page.
+	 *
+	 * Only the yes / no answer is cached (12 hours, keyed by app), never the rows. A failed
+	 * read (WP_Error, a message string) means "no notice", cached for one hour, so an outage
+	 * does not slow every plugin screen.
+	 *
+	 * @return bool
+	 */
+	public function form_cap_reached() {
+		$cn = Cookie_Notice();
+
+		if ( $cn->get_status() !== 'active' || $cn->get_subscription() === 'pro' || ! $cn->settings->consent_logs_in_scope() )
+			return false;
+
+		$app_id = isset( $cn->options['general']['app_id'] ) ? (string) $cn->options['general']['app_id'] : '';
+
+		if ( $app_id === '' )
+			return false;
+
+		$key    = 'cn_form_cap_' . md5( $app_id );
+		$cached = get_transient( $key );
+
+		if ( $cached === 'yes' || $cached === 'no' )
+			return $cached === 'yes';
+
+		$rows    = $cn->welcome_api->get_privacy_consent_logs( [ 'timeout' => 10 ] );
+		$reached = is_array( $rows ) && count( $rows ) >= self::FORM_CAP;
+
+		set_transient( $key, $reached ? 'yes' : 'no', is_array( $rows ) ? 12 * HOUR_IN_SECONDS : HOUR_IN_SECONDS );
+
+		return $reached;
 	}
 
 	/**

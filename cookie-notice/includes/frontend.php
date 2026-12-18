@@ -341,10 +341,10 @@ class Cookie_Notice_Frontend {
 			// These captcha-rescue shims exist to repair a captcha that autoblocking
 			// HELD. The CF7 one deregisters CF7's own reCAPTCHA initialiser and
 			// re-initialises from a cookies-unblocked.hu listener — an event the widget
-			// only dispatches when it actually released something. Load it on a site
-			// where the widget can never block ( engine off ), and the event never
-			// arrives, reCAPTCHA is never initialised, and every contact-form submission
-			// is rejected. Narrower than app_blocking is always safe here; wider is not.
+			// only dispatches when it actually released something — or, when reCAPTCHA
+			// was never held on the page (an opt-out visitor, the Free limit pause), by
+			// itself once Google has loaded. No visit-limit term here (DEC-057): the
+			// shim follows what the widget actually does on the page.
 			if ( $cn->blocking_is_active() ) {
 				// contact form 7 compatibility
 				if ( cn_is_plugin_active( 'contactform7', 'captcha' ) )
@@ -589,12 +589,15 @@ class Cookie_Notice_Frontend {
 		//   blockingEngine  IS the autoblocker allowed to touch this site at all?
 		//                   <- app_blocking_engine ("Script blocking engine")
 		//   blocking        WHAT posture applies before the visitor chooses?
-		//                   <- app_blocking ("Autoblocking"), unchanged in value,
-		//                      type, quota handling and every existing read
+		//                   <- app_blocking ("Autoblocking")
 		//
 		// The engine is ABSOLUTE in the widget (DEC-011): false means no script is held
 		// for anybody, whatever the geo rule or privacy signal, with no post-boot writer
-		// to undo it. It is therefore deliberately NOT quota-capped — only the posture is.
+		// to undo it.
+		//
+		// Both are the STORED settings, with no visit-limit term and no limit key (DEC-057).
+		// The widget learns the Free limit from its own live config and pauses holding for
+		// the page; a plugin flag could be stale and remove holds before that config lands.
 		//
 		// An older widget that has never heard of blockingEngine simply ignores it, and
 		// a widget that reads it as ABSENT treats that as ON, so an un-updated widget is
@@ -1072,30 +1075,25 @@ class Cookie_Notice_Frontend {
 						$seeded[$structural_key] = $posture_config[$structural_key];
 				}
 
-				// Per-place rules ( New engine ), applied on top of the matched region rule, under
-				// two keys: geoRules ( { optIn, optOut, noBanner } ), seeded from 3.1.20, and its
-				// older name countryExceptions ( { hold: [], hide: [] } ), seeded since 3.1.19.
-				// The API keeps the two in step during the transition; a banner that knows
-				// geoRules prefers it, and older banners read only countryExceptions. Seeded so
-				// a named visitor's trackers are held from the FIRST pageview, not only once the
-				// live config lands; the portal offers these rules only to installs that carry
-				// them from page one.
+				// Per-place rules ( New engine ), applied on top of the matched region rule:
+				// geoRules ( { optIn, optOut, noBanner } ), seeded from 3.1.20. Seeded so a named
+				// visitor's trackers are held from the FIRST pageview, not only once the live
+				// config lands; the portal offers these rules only to installs that carry them
+				// from page one. The older name, countryExceptions, is retired ( 2026-12-15 ): the
+				// banner no longer reads it, so a copy that still carries it seeds nothing from it.
 				//
 				// geoRules may also carry a third list, optOut; it is seeded with the rest, but the
 				// banner ignores a seeded optOut and reads that list only from the Designer API's
 				// answer ( live or cached ), because opting a place out loosens blocking and the
 				// seed cannot tell yet whether a law or the site owner's country rules it out.
 				//
-				// Verbatim, like the matrix: the plugin holds no copy of either shape. The banner
+				// Verbatim, like the matrix: the plugin holds no copy of the shape. The banner
 				// validates each list on its own, drops bad codes and never throws, so the only
-				// check here is the one that keeps a scalar off the page. Each key is seeded on
-				// its own, whether or not the other is present. Not tied to the geolocation gate
-				// above: with geolocation unseeded the banner ignores these rules, exactly as it
-				// ignores the matrix. A Classic (v1) banner never reads them.
-				foreach ( ['geoRules', 'countryExceptions'] as $place_key ) {
-					if ( isset( $posture_config[$place_key] ) && is_array( $posture_config[$place_key] ) )
-						$seeded[$place_key] = $posture_config[$place_key];
-				}
+				// check here is the one that keeps a scalar off the page. Not tied to the
+				// geolocation gate above: with geolocation unseeded the banner ignores these
+				// rules, exactly as it ignores the matrix. A Classic (v1) banner never reads them.
+				if ( isset( $posture_config['geoRules'] ) && is_array( $posture_config['geoRules'] ) )
+					$seeded['geoRules'] = $posture_config['geoRules'];
 
 				if ( ! empty( $seeded ) )
 					$options['config'] = ! empty( $options['config'] ) && is_array( $options['config'] ) ? array_merge( $options['config'], $seeded ) : $seeded;

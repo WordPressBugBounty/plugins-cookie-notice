@@ -10,10 +10,15 @@ if ( ! defined( 'ABSPATH' ) )
  * Copy for the dashboard widget lives in includes/notifications.json so it
  * stays centrally editable (same source the React topBar/sidebar use).
  *
- * @param string $state Scorecard state: banner_only|engine_off|posture_gap|no_laws|posture_allow|free_under|free_near|free_over|pro.
+ * A rule may carry condition.engine. Only 'new' exists: the rule then matches a site whose
+ * engine is known to be New and no other. A rule without it matches every engine, as before.
+ * Any other value matches nothing, so a typo cannot reach Classic sites.
+ *
+ * @param string $state      Scorecard state: banner_only|engine_off|posture_gap|no_laws|posture_allow|free_under|free_near|free_over|pro.
+ * @param bool   $engine_new True when the site's engine is known to be New (get_signals() engine_new).
  * @return array|null Highest-priority matching wpDashboard rule, or null.
  */
-function cn_get_dashboard_notification( $state ) {
+function cn_get_dashboard_notification( $state, $engine_new = false ) {
 	$rules_json = file_get_contents( COOKIE_NOTICE_PATH . 'includes/notifications.json' );
 	$rules_data = $rules_json !== false ? json_decode( $rules_json, true ) : null;
 
@@ -30,6 +35,11 @@ function cn_get_dashboard_notification( $state ) {
 
 		// Match on the scorecard state.
 		if ( ( $rule['condition']['state'] ?? '' ) !== $state ) {
+			continue;
+		}
+
+		// Match on the engine, when the rule names one.
+		if ( is_array( $rule['condition'] ?? null ) && array_key_exists( 'engine', $rule['condition'] ) && ! ( $rule['condition']['engine'] === 'new' && $engine_new ) ) {
 			continue;
 		}
 
@@ -489,7 +499,7 @@ class Cookie_Notice_Dashboard {
 		$exceeded     = (bool) $cn->threshold_exceeded();
 
 		// ── Begin regime-aware blocking signals ──────────────────────────────
-		// The AND above answers "is blocking happening". It cannot answer "is that a
+		// The AND (blocking_active, below) answers "is blocking happening". It cannot answer "is that a
 		// PROBLEM", and since DEC-012 those are different questions:
 		//
 		//   engine off   nothing is held for anybody, whatever the geo rule or privacy
@@ -503,42 +513,21 @@ class Cookie_Notice_Dashboard {
 		// So the two are carried separately alongside the regime. Do not collapse them
 		// back into the AND for anything that renders a verdict.
 		//
-		// POSTURE IS THE ADMIN'S STORED CHOICE, not the in-memory option. set_status()
-		// rewrites options['general']['app_blocking'] to false for the rest of the
-		// request whenever the Free quota is exceeded (the app_blocking quota force in
-		// cookie-notice.php) and remembers the real value in $cn->app_blocking_stored —
-		// which is null unless that force fired in this request. Reading the forced
-		// value here blamed a setting the admin never touched, and it stays forced even
-		// when a pull later in the same request clears the verdict (get_dashboard()
-		// pulls analytics before it builds the scorecard), so the card would grade a
-		// site that is back under its limit as posture-off.
-		//
-		// Every consumer below still tests $s['exceeded'] BEFORE reaching a posture
-		// branch, so the quota case is claimed by the quota message either way.
-		//
-		// The engine is not quota-capped (DEC-011: it is the master switch, and the
-		// quota pauses protection rather than revoking the capability), so
-		// $blocking_engine is the stored value either way.
+		// Posture and engine are the admin's stored settings. The Free visit limit never
+		// changes them (DEC-057): it pauses holding for visitors, and that pause is its own
+		// signal, $exceeded. Every consumer below tests $s['exceeded'] BEFORE reaching a
+		// posture branch, so the limit case is claimed by the limit message.
 		$blocking_engine  = ! empty( $cn->options['general']['app_blocking_engine'] );
-		$blocking_posture = $cn->app_blocking_stored !== null
-			? (bool) $cn->app_blocking_stored
-			: ! empty( $cn->options['general']['app_blocking'] );
+		$blocking_posture = ! empty( $cn->options['general']['app_blocking'] );
 
-		// Effective state, NOT the posture: is blocking happening (DEC-012), with the
-		// quota cap applied. Feeds the "Script blocking" scorecard box and the gap count,
-		// so a site whose engine is off must not be graded as protected.
-		//
-		// blocking_is_active() reads the in-memory options, which is right until the
-		// quota force has fired: from then on its posture half is the forced false even
-		// after a pull clears the verdict. So once the force fired, the same AND is taken
-		// over the stored posture and the CURRENT verdict instead — the shape the next
-		// request's blocking_is_active() will have.
+		// Effective state, NOT the posture: is anything held right now (DEC-012). Feeds the
+		// "Script blocking" scorecard box and the gap count, so a site whose engine is off,
+		// or a Free site over its limit, is not graded as protected. Pro has no limit, so a
+		// stale exceeded flag on a Pro site pauses nothing.
 		//
 		// Named blocking_active, not app_blocking: app_blocking means posture and nothing
 		// else since the DEC-012 split, and it travels below under that meaning.
-		$blocking_active = $cn->app_blocking_stored !== null
-			? ( $blocking_engine && $blocking_posture && ! $exceeded )
-			: $cn->blocking_is_active();
+		$blocking_active = $cn->blocking_is_active() && ! ( $exceeded && $tier !== 'pro' );
 
 		// 'optin' | 'optout' | '' — and '' means NO BASIS TO JUDGE, not "no law
 		// applies". Everything downstream must render it as silence.
@@ -553,6 +542,35 @@ class Cookie_Notice_Dashboard {
 		$geolocation = ! empty( $blocking['banner_config'] ) && is_array( $blocking['banner_config'] )
 			&& ! empty( $blocking['banner_config']['geolocation'] );
 		// ── End regime-aware blocking signals ────────────────────────────────
+
+		// ── Begin New-engine signals ─────────────────────────────────────────
+		// engine_new: the engine is KNOWN to be New (the same routing decision the front end
+		// makes). Unknown or Classic is false. Every reader tests ! empty( $s['engine_new'] ),
+		// so a signals array without the key is read as Classic and its output does not change.
+		//
+		// geolocation_effective: region rules that will really decide for a visitor. On New the
+		// Autoblocking and Geolocation settings, not the ticked laws, say whether a visitor is
+		// asked first. The front end seeds banner_config only while the stored snapshot is under
+		// 12 hours old, and seeds geolocation TRUE only with a usable matrix beside it: non-empty
+		// geolocationRules AND non-empty regulations (frontend.php, "Posture seeding"). Region
+		// rules are also a Pro feature. So a Free site, a stale snapshot, or a flag with no
+		// matrix reads as OFF here: the card never credits a rule the widget will not apply.
+		// Computed only on New, so Classic reads nothing new.
+		$engine_new            = method_exists( $cn, 'get_banner_channel' ) && $cn->get_banner_channel() === 'v2';
+		$geolocation_effective = false;
+
+		if ( $engine_new && $geolocation && $tier === 'pro' ) {
+			$pulled_at = ! empty( $blocking['lastUpdated'] ) ? strtotime( $blocking['lastUpdated'] ) : false;
+			$age       = $pulled_at !== false ? current_time( 'timestamp', true ) - $pulled_at : false;
+
+			// Same rules as the front end: a missing, unparseable or FUTURE stamp is stale, and
+			// the flag counts only with both matrix arrays present and non-empty.
+			$has_matrix = ! empty( $blocking['banner_config']['geolocationRules'] ) && is_array( $blocking['banner_config']['geolocationRules'] )
+				&& ! empty( $blocking['banner_config']['regulations'] ) && is_array( $blocking['banner_config']['regulations'] );
+
+			$geolocation_effective = $has_matrix && $age !== false && $age >= 0 && $age < 12 * HOUR_IN_SECONDS;
+		}
+		// ── End New-engine signals ───────────────────────────────────────────
 
 		// consent modes are ON only when configured as a non-empty array
 		$google_cm    = ! empty( $blocking['google_consent_default'] )    && is_array( $blocking['google_consent_default'] );
@@ -632,10 +650,9 @@ class Cookie_Notice_Dashboard {
 
 					if ( $ov >= 100 ) {
 						$exceeded = true;
-						// What the quota force really does to the scorecard's signals: blocking
-						// stops, the engine is left alone, and the admin's STORED posture is
-						// unchanged — $blocking_posture reads the stored value above, so the
-						// demo must not zero it either, or it would demo a shape that cannot
+						// What the visit limit really does to the scorecard's signals: holding
+						// pauses, and both stored settings are unchanged (DEC-057) — so the demo
+						// must not zero the posture either, or it would demo a shape that cannot
 						// occur.
 						$blocking_active = false;
 					}
@@ -648,10 +665,9 @@ class Cookie_Notice_Dashboard {
 			'app_id'         => $app_id,
 			'tier'           => $tier,
 			'exceeded'       => $exceeded,
-			// blocking_active = is blocking happening (posture AND engine, quota applied)
-			// blocking_posture = the admin's STORED app_blocking, which since DEC-012
-			//                    means posture and only posture — never the quota-forced
-			//                    in-memory value
+			// blocking_active = is blocking happening (posture AND engine, Free limit pause applied)
+			// blocking_posture = the admin's stored app_blocking, which since DEC-012
+			//                    means posture and only posture
 			// blocking_engine  = the app_blocking_engine option, the master switch
 			// geolocation      = region rules on, so their blocking overrides the posture
 			'blocking_active'   => $blocking_active,
@@ -659,6 +675,11 @@ class Cookie_Notice_Dashboard {
 			'blocking_engine'   => $blocking_engine,
 			'regime'            => $regime,
 			'geolocation'       => $geolocation,
+			// engine_new            = the engine is KNOWN to be New (get_banner_channel() === 'v2')
+			// geolocation_effective = New only: region rules really in effect for a visitor
+			//                         (Pro, fresh snapshot, usable matrix); see "New-engine signals"
+			'engine_new'            => $engine_new,
+			'geolocation_effective' => $geolocation_effective,
 			'google_cm'      => $google_cm,
 			'facebook_cm'    => $facebook_cm,
 			'microsoft_cm'   => $microsoft_cm,
@@ -681,6 +702,12 @@ class Cookie_Notice_Dashboard {
 	 *   Pro:  banner_only → engine_off → posture_gap → no_laws → posture_allow → pro
 	 *   Free: banner_only → engine_off → free_over → free_near → posture_gap → no_laws
 	 *         → posture_allow → free_under
+	 *
+	 * Engine known to be New ($s['engine_new']): the same order without the two law-keyed
+	 * states, and posture_gap means Autoblocking off AND no region rules in effect
+	 * ($s['geolocation_effective']), whatever laws are ticked.
+	 *   Pro:  banner_only → engine_off → posture_gap → pro
+	 *   Free: banner_only → engine_off → free_over → free_near → posture_gap → free_under
 	 *
 	 * @param array $s
 	 * @return string banner_only|engine_off|posture_gap|no_laws|posture_allow|free_under|free_near|free_over|pro
@@ -723,26 +750,38 @@ class Cookie_Notice_Dashboard {
 		if ( ! $s['blocking_engine'] )
 			return 'engine_off';
 
+		// ── Begin New-engine posture ─────────────────────────────────────────
+		// On the New engine the laws the admin ticked do not decide who is asked first:
+		// Autoblocking (the posture) and Geolocation do. So the gap is "posture off AND no
+		// region rules in effect", whatever laws are ticked, on either plan, and with region
+		// rules in effect there is none. no_laws and posture_allow are judgements about ticked
+		// laws, so they are not produced here: the state falls through to pro / free_under.
+		// The order of the Free states is the same as below. Unknown or Classic engine skips
+		// this block and reads exactly as before.
+		if ( ! empty( $s['engine_new'] ) ) {
+			$new_gap = ! $s['blocking_posture'] && empty( $s['geolocation_effective'] );
+
+			if ( $s['tier'] === 'pro' )
+				return $new_gap ? 'posture_gap' : 'pro';
+
+			if ( $s['exceeded'] )
+				return 'free_over';
+
+			if ( $s['threshold_used'] >= 70 && $s['threshold_used'] < 100 )
+				return 'free_near';
+
+			return $new_gap ? 'posture_gap' : 'free_under';
+		}
+		// ── End New-engine posture ───────────────────────────────────────────
+
 		// Pro is decided on tier and must not reach the quota states below — a Pro plan
 		// has no threshold, so "limit reached · upgrade" would be false here.
 		//
 		// ── Begin Pro effective posture ──────────────────────────────────────
-		// But a stale exceeded flag on a Pro site is NOT harmless: the app_blocking quota
-		// force in cookie-notice.php is not tier-gated, so the widget really is sent
-		// blocking:false — default-allow — while the stored posture still says on. The
-		// widget's own threshold lock does not fire (Web Channel src/index.js locks only
-		// when analytics.threshold > 0, and the Designer API sends a threshold for Basic
-		// plans only), so the engine still holds after a decline or a GPC signal. That is
-		// the posture-off shape, and the Script blocking box already renders it ("Default
-		// allow": blocking_active is false and the box's quota branch is Free-only). So
-		// the posture asked here is the EFFECTIVE one — stored AND NOT the quota force —
-		// or the hero reads a green "Protection active" over a "Default allow" box.
-		//
-		// Pro only. The Free branch below keeps the STORED posture on purpose: there the
-		// quota states outrank the posture ones, and a pull that clears exceeded mid-request
-		// must not blame the admin for the force (get_signals() posture note). $s['exceeded']
-		// is the current verdict, so that pull clears it here too.
-		$posture = $s['blocking_posture'] && ! $s['exceeded'];
+		// The stored posture. Pro has no visit limit, and the limit never rewrites the
+		// posture on any plan (DEC-057), so a stale exceeded flag on a Pro site changes
+		// nothing the widget does.
+		$posture = $s['blocking_posture'];
 
 		if ( $s['tier'] === 'pro' ) {
 			if ( ! $posture && $s['regime'] === 'optin' )
@@ -773,18 +812,15 @@ class Cookie_Notice_Dashboard {
 
 		// EXCLUSIVE upper bound, matching threshold-warning's [70, 100) in
 		// notifications.json — the file's own rangeConvention. At exactly 100% with the
-		// verdict open the site still has its protection, so "protection switches off at
-		// 100%" would be wrong in the other direction. That state is neutral here, as it
+		// verdict open the site still has its protection, so "at 100%, protection pauses"
+		// would be wrong in the other direction. That state is neutral here, as it
 		// is in the top bar, where it falls through to the plain upsell.
 		if ( $s['threshold_used'] >= 70 && $s['threshold_used'] < 100 )
 			return 'free_near';
 
 		// Free sites get the posture gap too — the law does not care which plan you are
-		// on. Placed AFTER the quota states on purpose, and that ordering is the whole
-		// safety of it: the Free quota force rewrites in-memory app_blocking to false
-		// (see the app_blocking quota force in cookie-notice.php), so a site that is
-		// merely over its limit reads as posture-off here. Checking this first would
-		// blame the admin for a setting they never touched.
+		// on. Placed AFTER the quota states on purpose: over the limit the pause is the
+		// headline, whatever the stored posture.
 		if ( ! $s['blocking_posture'] && $s['regime'] === 'optin' )
 			return 'posture_gap';
 
@@ -852,7 +888,12 @@ class Cookie_Notice_Dashboard {
 		// wrong for the third — and on an opt-out site that third shape is the LAWFUL
 		// model, so the card was telling a correctly-configured customer they were
 		// exposed.
-		if ( $state === 'banner_only' || ! $s['blocking_active'] ) {
+		// The Free-limit pause enters this block on its own signal, not only through
+		// blocking_active: a Free site over the limit with Autoblocking ON keeps its stored
+		// settings (DEC-057), and the box must still say Paused.
+		$limit_paused = $s['tier'] !== 'pro' && $s['exceeded'];
+
+		if ( $state === 'banner_only' || ! $s['blocking_active'] || $limit_paused ) {
 			if ( $state === 'banner_only' ) {
 				$value  = __( 'Off', 'cookie-notice' );
 				$sub    = esc_html__( 'Not connected', 'cookie-notice' );
@@ -863,16 +904,14 @@ class Cookie_Notice_Dashboard {
 				$sub    = esc_html__( 'Nothing is held', 'cookie-notice' );
 				$pill   = __( 'Not blocking', 'cookie-notice' );
 				$status = 'crit';
-			} elseif ( $s['tier'] !== 'pro' && $s['exceeded'] ) {
-				// QUOTA, NOT A CHOICE — and this branch MUST stay above the posture one.
-				// The Free quota force rewrites in-memory app_blocking to false (see the
-				// app_blocking quota force in cookie-notice.php), so a site that has
-				// merely hit its limit is indistinguishable from one whose admin set a
-				// default-allow posture. An earlier revision had no such branch, and a
-				// Free site over its limit therefore fell into the posture case and
-				// rendered a GREEN box — "Default allow", green dot, green pill — under
-				// a red "Protection paused — limit reached" hero.
-				$value  = __( 'Off', 'cookie-notice' );
+			} elseif ( $limit_paused ) {
+				// LIMIT, NOT A CHOICE — and this branch MUST stay above the posture one.
+				// Over the Free limit nothing is held whatever the stored settings say
+				// (DEC-057), so the box reports the pause, never the posture. An earlier
+				// revision had no such branch and rendered a GREEN "Default allow" box
+				// under a red "Protection paused — limit reached" hero.
+				// "Paused", never "Off": Off is kept for the engine switched off (above).
+				$value  = __( 'Paused', 'cookie-notice' );
 				$sub    = esc_html__( 'Limit reached', 'cookie-notice' );
 				$pill   = __( 'Paused', 'cookie-notice' );
 				$status = 'crit';
@@ -893,7 +932,11 @@ class Cookie_Notice_Dashboard {
 				$sub    = esc_html__( 'Held after a decline', 'cookie-notice' );
 				$pill   = __( 'Default allow', 'cookie-notice' );
 
-				if ( $s['regime'] === 'optin' )
+				// New engine: not law-keyed. Posture off is a gap unless region rules are in
+				// effect (Pro, fresh snapshot); see get_signals().
+				if ( ! empty( $s['engine_new'] ) )
+					$status = ! empty( $s['geolocation_effective'] ) ? 'ok' : 'warn';
+				elseif ( $s['regime'] === 'optin' )
 					$status = 'warn';
 				elseif ( $s['regime'] === 'optout' && $s['geolocation'] )
 					$status = 'ok';
@@ -1112,10 +1155,14 @@ class Cookie_Notice_Dashboard {
 				'value'  => __( 'Honored', 'cookie-notice' ),
 				'pill'   => [ 'label' => __( 'On', 'cookie-notice' ), 'cls' => 'ok' ]
 			];
-		} elseif ( ! empty( $s['us_law'] ) ) {
+		} elseif ( ! empty( $s['us_law'] ) || ( ! empty( $s['engine_new'] ) && $s['tier'] === 'pro' ) ) {
 			// The setting is off and a US privacy law is selected. Same pair as the
 			// settings card (CCPA, other US states): that is the case where off is a
 			// gap. Every other site leaves it off without being told to turn it on.
+			//
+			// On the New engine a paying site is advised the same way whatever laws are
+			// ticked: GPC is a plan feature there, not a law-keyed one. Free keeps the
+			// law-keyed advice above, unchanged.
 			$boxes[] = [
 				'key'    => 'gpc',
 				'title'  => __( 'GPC signal', 'cookie-notice' ),
@@ -1251,8 +1298,13 @@ class Cookie_Notice_Dashboard {
 		if ( in_array( $state, [ 'no_laws', 'posture_allow' ], true ) )
 			$cta_url = Cookie_Notice()->is_network_admin() ? network_admin_url( 'admin.php?page=cookie-notice' ) : admin_url( 'admin.php?page=cookie-notice' );
 
+		// New engine, posture gap: the fix is the Autoblocking setting, which lives on the
+		// plugin's Cookie Consent tab, so the button goes there and not to the wizard.
+		if ( $state === 'posture_gap' && ! empty( $s['engine_new'] ) )
+			$cta_url = Cookie_Notice()->is_network_admin() ? network_admin_url( 'admin.php?page=cookie-notice&tab=settings' ) : admin_url( 'admin.php?page=cookie-notice&tab=settings' );
+
 		// Copy from notifications.json (wpDashboard slot), with token interpolation.
-		$rule = cn_get_dashboard_notification( $state );
+		$rule = cn_get_dashboard_notification( $state, ! empty( $s['engine_new'] ) );
 
 		$repl = [
 			'{usagePercent}' => number_format_i18n( (int) round( $s['threshold_used'] ) ),
@@ -1279,11 +1331,23 @@ class Cookie_Notice_Dashboard {
 		// posture off, upgrading lifts the quota but not the posture, so it restores holding
 		// scripts after a decline (the engine is on — engine_off outranks free_over), not
 		// before. Asks the signals, like the boxes: the quota verdict is the state, the
-		// stored posture is $s['blocking_posture'] (never the forced in-memory false).
+		// stored posture is $s['blocking_posture'].
 		$note = '';
 
 		if ( $state === 'free_over' && ! $s['blocking_posture'] )
 			$note = __( 'Autoblocking is also off, so upgrading restores holding scripts after a decline, not before.', 'cookie-notice' );
+
+		// New engine: the Pro chip reads "All features on", and on New a Pro site can carry a
+		// warn box (Autoblocking and Geolocation off, GPC off). That chip never sits beside a
+		// gap: use the count wording the React Overview shows (OverviewScorecard.jsx) instead.
+		if ( $state === 'pro' && ! empty( $s['engine_new'] ) && $gap_count > 0 ) {
+			$gap_label = sprintf(
+				/* translators: %d: number of status boxes that need attention. */
+				_n( '%d thing to fix', '%d things to fix', $gap_count, 'cookie-notice' ),
+				$gap_count
+			);
+			$p['gap'] = 'warn';
+		}
 
 		return [
 			'hero_cls'   => $p['hero'],

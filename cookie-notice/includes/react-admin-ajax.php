@@ -63,6 +63,7 @@ class Cookie_Notice_React_Admin_Ajax {
 		add_action( 'wp_ajax_cn_react_privacy_consent',      [ $this, 'get_privacy_consent' ] );
 		add_action( 'wp_ajax_cn_react_privacy_consent_logs', [ $this, 'get_privacy_consent_logs' ] );
 		add_action( 'wp_ajax_cn_react_plugin_options',       [ $this, 'get_plugin_options' ] );
+		add_action( 'wp_ajax_cn_react_form_cap',             [ $this, 'get_form_cap' ] );
 
 		// Write hooks — only register when ui_mode is "react" (#2267).
 		// In legacy mode the PHP form path handles writes; registering these
@@ -139,7 +140,7 @@ class Cookie_Notice_React_Admin_Ajax {
 		$cn = Cookie_Notice();
 
 		// A site under Global Settings Override serves the NETWORK's app, and every row read
-		// below would be the network's: its visits, consent counts and account email. Legacy
+		// below would be the network's: its visits and consent counts. Legacy
 		// shows a site no dashboard widget then (dashboard.php wp_dashboard_setup()), so the
 		// site gets no consent data or account, and nothing is pulled. The configuration it
 		// runs under (laws, languages, banner design) is shown, as legacy shows the network's
@@ -156,7 +157,7 @@ class Cookie_Notice_React_Admin_Ajax {
 		$network       = $cn->is_network_options();
 
 		// The Network Admin with Global Settings Override off: the rows below are the MAIN
-		// SITE's (its visits, consents and account email), and get_app_analytics() would write
+		// SITE's (its visits and consents), and get_app_analytics() would write
 		// the network app's analytics and status over them. No site's data, nothing pulled —
 		// the React admin shows its per-site line here. In-memory predicate, as in
 		// welcome-api.php get_app_config() / get_app_analytics().
@@ -180,8 +181,8 @@ class Cookie_Notice_React_Admin_Ajax {
 		// save_options(); plan changes do not. Skip when CN_DEV_MODE is driving
 		// the counters, so ?cn_usage=0 stays a real zero for UI testing.
 		//
-		// get_app_analytics() writes cookie_notice_status['threshold_exceeded'], which pauses
-		// blocking on the live site, so the React admin treats this request as a config pull
+		// get_app_analytics() writes cookie_notice_status['threshold_exceeded'], the pause the
+		// admin screens report, so the React admin treats this request as a config pull
 		// (src/admin-react/api/index.js PULL_ACTIONS): no protection claim while it runs, none
 		// for the page if its reply is lost. Removing this call? Keep that list in step.
 		$dev_usage = defined( 'CN_DEV_MODE' ) && CN_DEV_MODE && isset( $_POST['cn_usage'] );
@@ -214,10 +215,9 @@ class Cookie_Notice_React_Admin_Ajax {
 		// re-opens HS#47302, where a domain moved Free -> Pro kept enforcing the old app's
 		// threshold until the cron caught up.
 		//
-		// It matters because this flag decides whether the admin sees a live control or a
-		// greyed-out "Paused" one, while validate_options() and the React save path decide
-		// whether the change sticks — and those read threshold_exceeded(). Two different
-		// answers means the screen promises something the save will not honour.
+		// It matters because this flag decides whether the admin is told holding is paused,
+		// and every other surface (settings status, dashboard widget) reads
+		// threshold_exceeded(). Two different answers would contradict each other.
 		$threshold_exceeded = (bool) $cn->threshold_exceeded();
 
 		// CN_DEV_MODE drives the lock from the forced usage above so the UI can be
@@ -242,13 +242,6 @@ class Cookie_Notice_React_Admin_Ajax {
 
 		$consent_breakdown = $this->compute_consent_breakdown( $level_totals );
 
-		// Platform account email from login token (#2168).
-		// Stored in cookie_notice_app_token transient as ->email after successful login.
-		// Used in PortalBridgeModal to tell the user which email to sign in with.
-		// Returns empty string when not connected (token not set or expired).
-		$data_token    = Cookie_Notice_Store::get_transient( 'cookie_notice_app_token', $network );
-		$account_email = ! empty( $data_token->email ) ? sanitize_email( $data_token->email ) : '';
-
 		// The WP dashboard widget's verdict, through the same call the widget renders
 		// (Cookie_Notice_Dashboard::get_scorecard()), so Overview and the widget agree.
 		// Built HERE, after the analytics pull above: that pull can clear the quota
@@ -270,7 +263,6 @@ class Cookie_Notice_React_Admin_Ajax {
 			'appId'            => $cn->options['general']['app_id'],
 			'activatedAt'      => isset( $cn->status_data['activation_datetime'] ) ? $cn->status_data['activation_datetime'] : 0,
 			'consentCount'     => $consent_breakdown['total'],
-			'accountEmail'     => $account_email,
 			'appConfig'        => $this->dashboard_app_config(),
 			// The banner as stored after any pull above (React's store adopts it: api/index.js PULL_ACTIONS).
 			'banner'           => $cn->get_banner_summary(),
@@ -349,7 +341,6 @@ class Cookie_Notice_React_Admin_Ajax {
 			'appId'            => '',
 			'activatedAt'      => 0,
 			'consentCount'     => $consent_breakdown['total'],
-			'accountEmail'     => '',
 			'appConfig'        => $this->dashboard_app_config(),
 			'banner'           => Cookie_Notice()->get_banner_summary(),
 		] );
@@ -1447,7 +1438,7 @@ class Cookie_Notice_React_Admin_Ajax {
 			'conditional_active',
 			'deactivation_delete',
 			'app_blocking',
-			// The engine is NOT quota-capped (DEC-012) — only the posture below is.
+			// Neither switch is touched by the Free visit limit (DEC-057).
 			'app_blocking_engine',
 		];
 
@@ -1467,30 +1458,6 @@ class Cookie_Notice_React_Admin_Ajax {
 		if ( isset( $_POST['caching_compatibility'] ) ) {
 			$changes['caching_compatibility'] = $cn->settings->sanitize_caching_compatibility( $changes['caching_compatibility'] );
 		}
-
-		// ── Begin app_blocking quota freeze (#2272)
-		//
-		// While the Free-plan visit limit is exceeded the stored preference is FROZEN,
-		// not editable and not overwritable — the same contract the classic form has
-		// had since #2272 (it renders the checkbox disabled, omits its sentinel, and
-		// validate_options() then preserves the DB value).
-		//
-		// This path has no sentinel. The React settings save posts only the keys changed
-		// since its last successful save, but any app_blocking value it does post started
-		// from the quota-forced false it was handed in cnReactData.options — and nothing
-		// stops another caller posting the key. So without this, a save while over quota
-		// could destroy the admin's autoblocking preference permanently — a cycle reset
-		// does not bring it back.
-		//
-		// So over quota app_blocking is left out of the save, posted or not. Only the
-		// change set is written, over a fresh read of the row, so the row keeps the
-		// app_blocking it holds at that moment — not a value this request remembered at
-		// its start, which another request may have replaced since. And
-		// Cookie_Notice::update_general_option_keys() points the #2272 guard at that
-		// stored value, so the guard does not turn a stored false back into true.
-		if ( $cn->threshold_exceeded() )
-			unset( $changes['app_blocking'] );
-		// ── End app_blocking quota freeze (#2272)
 
 		// ── Begin React text-field sanitise ──
 		//
@@ -1772,7 +1739,7 @@ class Cookie_Notice_React_Admin_Ajax {
 			$cn->options['general']['app_key'] = $new_app_key;
 
 			// Stale the cached posture snapshot BEFORE the pull, so the app being left can never
-			// seed its rules ( geolocation, the region matrix, geoRules / countryExceptions ) into the new
+			// seed its rules ( geolocation, the region matrix, geoRules ) into the new
 			// app's pages. frontend.php seeds banner_config only while the row's lastUpdated is
 			// under 12 hours old; a blank stamp reads stale. A successful pull rewrites the row
 			// with a fresh stamp; a failed one leaves it stale, so no posture is seeded and the
@@ -1809,9 +1776,8 @@ class Cookie_Notice_React_Admin_Ajax {
 			$cn->settings->configuration_updated( (array) Cookie_Notice_Store::get( 'cookie_notice_options', [], $network ) );
 		}
 
-		// What is stored now, read back: the freeze above, the preference guard on the
-		// option write and the connection refresh can each leave a value other than the one
-		// posted. Always the two blocking switches, so the toggles show the stored row.
+		// What is stored now, read back: the connection refresh can leave a value other than
+		// the one posted. Always the two blocking switches, so the toggles show the stored row.
 		$stored = (array) Cookie_Notice_Store::get( 'cookie_notice_options', [], $network );
 
 		wp_send_json_success( [
@@ -1850,6 +1816,18 @@ class Cookie_Notice_React_Admin_Ajax {
 			// React store's copy is current after a pull of any kind (store/pluginOptions.js).
 			'banner'            => $cn->get_banner_summary(),
 		] );
+	}
+
+	/**
+	 * Has this Free app reached its form consent cap (DEC-058)? Read-only, for the React
+	 * admin's form-cap notice. Only the yes / no answer leaves the server, never the rows.
+	 *
+	 * @return void
+	 */
+	public function get_form_cap() {
+		$this->verify_request();
+
+		wp_send_json_success( [ 'reached' => Cookie_Notice()->privacy_consent_logs->form_cap_reached() ] );
 	}
 
 	/**
@@ -1898,13 +1876,8 @@ class Cookie_Notice_React_Admin_Ajax {
 		$current = (array) Cookie_Notice_Store::get( 'cookie_notice_options', [], $network );
 		$options = $cn->settings->get_reset_options( $current );
 
-		// The kept app_blocking is the stored one, so the #2272 guard is pointed at it:
-		// over quota it would otherwise turn a stored false (the Portal's "off", pulled by
-		// another request) back into the true this request started with, and push that.
 		// store_options() fires cn_configuration_updated once (caching plugins purge).
-		$cn->write_with_stored_posture( $options, $network, function () use ( $cn, $options, $network ) {
-			$cn->settings->store_options( $options, $network );
-		} );
+		$cn->settings->store_options( $options, $network );
 
 		$cn->options['general'] = $options;
 

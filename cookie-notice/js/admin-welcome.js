@@ -861,27 +861,6 @@
 			frame.contentWindow.postMessage( {call: 'naming', value: val} );
 		} );
 
-		$( document ).on( 'change', 'input[name="cn_on_scroll"]', function() {
-			var val = $( this ).prop( 'checked' );
-			var frame = window.frames['cn_iframe_id'];
-
-			frame.contentWindow.postMessage( {call: 'on_scroll', value: val} );
-		} );
-
-		$( document ).on( 'change', 'input[name="cn_on_click"]', function() {
-			var val = $( this ).prop( 'checked' );
-			var frame = window.frames['cn_iframe_id'];
-
-			frame.contentWindow.postMessage( {call: 'on_click', value: val} );
-		} );
-		
-		$( document ).on( 'change', 'input[name="cn_ui_blocking"]', function() {
-			var val = $( this ).prop( 'checked' );
-			var frame = window.frames['cn_iframe_id'];
-
-			frame.contentWindow.postMessage( {call: 'ui_blocking', value: val} );
-		} );
-		
 		$( document ).on( 'change', 'input[name="cn_revoke_consent"]', function() {
 			var val = $( this ).prop( 'checked' );
 			var frame = window.frames['cn_iframe_id'];

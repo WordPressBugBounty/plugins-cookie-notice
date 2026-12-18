@@ -4,7 +4,7 @@ Tags: gdpr, compliance, cookies, privacy, google consent mode
 Requires at least: 4.9.6
 Requires PHP: 7.4
 Tested up to: 7.1.5
-Stable tag: 3.1.24
+Stable tag: 3.1.25
 License: MIT License
 License URI: http://opensource.org/licenses/MIT
 
@@ -130,6 +130,7 @@ As the plugin evolves, additional keys may be stored in any of these locations. 
 * Braintree (a PayPal service) — processes Professional plan signups initiated from the plugin (not invoked for Banner Only or Free).
 * When you manage your subscription from the Cookie Compliance web application, additional payment gateway providers may process your billing information.
 * Hu-manity.co's email subscription service — receives your account email address and name to manage newsletter and operational email preferences. You can unsubscribe at any time via the email footer or by deleting your account.
+* Help Scout Docs (hu-manityco.helpscoutdocs.com) — links to the Hu-manity.co help centre articles. A link opens in a new tab only when you click it. The plugin loads no Help Scout script and sends no data to Help Scout; your browser contacts the help centre only when you click a link.
 
 Account and consent data is processed in the European Union (AWS Ireland region). Hu-manity.co's public marketing websites (hu-manity.co, cookie-compliance.co) are hosted separately in the United States.
 
@@ -165,12 +166,25 @@ Yes. Point an MCP-capable assistant (Claude Code, Cursor, and others) at https:/
 
 == Screenshots ==
 
-1. Cookie Compliance for WordPress — Notice settings, Banner Only mode
-2. Cookie Compliance for WordPress — Notice settings, connected to Cookie Compliance
-3. Cookie Compliance dashboard overview
-4. Cookie Compliance settings
+1. Cookie Compliance for WordPress — Overview, connected to Cookie Compliance
+2. Cookie Compliance for WordPress — Cookie Consent tab, script blocking engine and Autoblocking
+3. Cookie Compliance dashboard with visits and trust score
+4. Cookie Compliance Portal — banner text settings
+5. Cookie Compliance for WordPress — Cookie Consent tab in Banner Only mode, before connecting
 
 == Changelog ==
+
+= 3.1.25 =
+* Tweak: On sites using the New engine, the Consent Behavior screen no longer shows settings the New banner does not use (count scroll, count click, count close, lock page) unless one is switched on (count close only while the close button is shown), and then it shows a note that it still applies if the site loads the Classic snippet.
+* Tweak: Sites using the Classic engine see a short list of what the New engine adds, with a link to switch in the dashboard.
+* Tweak: On sites using the New engine, the Meta and Microsoft Consent Mode help describes only the New engine.
+* Tweak: The setup wizard no longer offers count scroll, count click or lock page. They can still be set in the dashboard on the Classic engine.
+* Tweak: Nine settings now link to their Help Center article.
+* Tweak: The Google Consent Mode help text is now one short line.
+* Tweak: On sites using the New engine, the WordPress dashboard widget and the Overview now advise from your Autoblocking, Geolocation and GPC settings instead of the laws you ticked. With Autoblocking and Geolocation both off they point you to Autoblocking, and a Pro site with GPC off is told to turn it on.
+* Tweak: Setting names and help texts now match your Cookie Compliance dashboard more closely, and describe what each setting does on the Classic and New engines. Renamed text may show in English until translations catch up.
+* Tweak: Privacy-law notes in the settings now say when a rule applies (for example, GPC is required in California and other US states if you sell or share data), and the Meta and Microsoft notes no longer call their signals a legal requirement.
+* Tweak: The fine notes for US state laws, Canada (PIPEDA) and South Africa (POPIA) now state who can fine and when.
 
 = 3.1.24 =
 * New: On sites using the New engine, the banner now knows your company's country from the first page a visitor opens. Sites based in the EU or the UK ask every visitor first from the moment the page loads, without waiting for your dashboard settings.
@@ -178,11 +192,14 @@ Yes. Point an MCP-capable assistant (Claude Code, Cursor, and others) at https:/
 * Fix: A site created from the plugin now shows its Autoblocking setting in the dashboard from the start, instead of "Not set".
 * Tweak: Sites that select South Africa (POPIA) alone, or with other opt-out laws, now report opt-out consent to the WP Consent API, which matches how the banner treats South African visitors.
 * Tweak: The settings a law turns on when you select it now come from the same law table the banner uses, so the plugin and the banner always agree. Your current settings do not change.
+* Fix: On Free sites over the visit limit, your Autoblocking setting stays as you set it and you can still change it, in both interfaces. The screens show "Paused — visit limit reached, upgrade to resume" while scripts are not held for visitors, until the next cycle or an upgrade.
+* New: Free sites that have saved 100 form consents now see a notice on the plugin's screens that new form consents are not being saved, with an upgrade link.
+* Fix: Contact Form 7 reCAPTCHA now starts on pages where it was never held, for example after a visitor has already accepted, so those forms can be sent.
 
 = 3.1.23 =
 * Fix: The plan and upgrade screens no longer list Autoblocking as a Professional extra: every plan, including Free, has it, with your own providers and categories. Professional now names what it adds, such as unlimited visits and Facebook & Microsoft Consent Modes.
 * Fix: On the classic settings screen of a site that is not connected, Cookie Categories and consent logs now show as free with an account.
-* Tweak: On a Free site over its visit limit, the GPC signal box on the dashboard now reads "Scripts not held" instead of "Not honored", because the signal still sets consent defaults to denied for visitors who send it.
+* Tweak: On a Free site over its visit limit, the GPC signal box on the dashboard now reads "Scripts not held" instead of "Not honored": over the limit, scripts are not held for any visitor until the next cycle.
 
 = 3.1.22 =
 * New: In the new interface, on connected Professional sites with the New engine, the "Your banner" panel now shows your country settings from the dashboard: Managed or Manual, and in Manual, which countries you set to Opt-in, Opt-out or No banner.
@@ -300,7 +317,7 @@ Yes. Point an MCP-capable assistant (Claude Code, Cursor, and others) at https:/
 * Rebrand: Plugin renamed from "Compliance by Hu-manity.co" to "Cookie Compliance for WordPress" — one product, of which this plugin is the WordPress half. The plugin's admin screens, and the name a screen reader announces for the banner, now read "Cookie Compliance" throughout. Your settings, connection, consent records and updates are unchanged; nothing to do. Renamed text may show in English until translations catch up.
 * Fix: On sites using Google Consent Mode, the Advertising, Analytics and Functional group controls are replaced by one control per signal, still grouped under those headings. Each changes only its own signal, so Security Storage is no longer reset by another control and no longer reports itself as not applied. It can also be set to Basic Operations, for storage that is strictly necessary on your site.
 * Fix: On sites connected to a Cookie Compliance account, opening Upgrade to Pro after being signed in a day or more now returns you to sign-in, instead of an error that refreshing could not clear.
-* Fix: On sites whose domain was moved to a different Cookie Compliance app or plan, the visit limit now follows the current plan. It is enforced only from recent visit figures, and Sync Config is no longer switched off when the limit is reached — it is what clears it. Google Consent Mode and your consent records no longer depend on your visit allowance.
+* Fix: On sites whose domain was moved to a different Cookie Compliance app or plan, the visit limit now follows the current plan. It is enforced only from recent visit figures, and Sync Config is no longer switched off when the limit is reached — it is what clears it. Google Consent Mode no longer depends on your visit allowance, and your consent records stay viewable over it.
 * Tweak: The Compliance settings screen now opens straight away and refreshes from the Admin Portal in the background, instead of showing nothing until that finished. If the refresh cannot complete, it says it is showing your last synced settings, and when they were synced.
 * Tweak: If your consent mode settings change elsewhere while you have the Consent Modes panel open, your unsaved edits are kept and the panel tells you the stored settings have moved on.
 * Tweak: Site Health now reports your plan, cycle visits against your limit, and how old the usage figures are — measured from when they were calculated, not from when this site last pulled them.
@@ -317,45 +334,7 @@ Yes. Point an MCP-capable assistant (Claude Code, Cursor, and others) at https:/
 * Fix: On sites protected by a security plugin or firewall (such as WordFence), saving your settings after adding Google Tag Manager or analytics code could fail with a "403" error. The plugin now sends that code in a form these tools don't mistake for an attack, so your settings save normally.
 * Fix: The consent banner now displays and blocks cookies reliably on sites using a JavaScript optimizer — including WP Rocket, Autoptimize, LiteSpeed Cache, SiteGround Speed Optimizer, WP Fastest Cache, and WP Hummingbird's "Delay JavaScript". These tools could delay or combine the Cookie Compliance script, so the banner appeared late (or not at all) and cookies could load before a visitor consented; the plugin now signals them to leave its script alone, whether or not the plugin's "Caching Compatibility" option is enabled.
 
-= 3.1.3 =
-* Fix: On sites that use SiteGround Speed Optimizer, LiteSpeed Cache, or Breeze to combine, defer, or minify JavaScript, the plugin now reliably keeps the Cookie Compliance script out of those optimizations — so the banner displays and cookies stay blocked until a visitor consents. These tools could previously prevent the script from loading; this extends the compatibility added in 3.1.1.
-* Tweak: The plugin's upgrade screen now links you to the Admin Portal to complete a subscription there, with the plan pre-filled. Use it when you need a multi-domain plan, an invoice/VAT receipt, or a payment method other than card — all long available in the Admin Portal; the in-plugin card checkout remains available as before.
-* Tweak: Privacy-law settings now stay in sync with the Admin Portal. Per-region (geolocation) rules are configured in the Admin Portal and are respected when you save a law selection in the plugin, and each law's on-screen description reflects what the banner does on your plan.
-* Tweak: Standardized wording across the plugin — the Hu-manity.co web application is now consistently referred to as the "Admin Portal".
-
-= 3.1.2 =
-* Compatibility: Verified and confirmed compatible with WordPress 7.0.
-* Fix: Banner position and banner size now save correctly on sites without a Cookie Compliance subscription — since 3.0.1 these settings appeared to save but silently reverted on every reload.
-* Fix: Reconnecting a domain to a different Cookie Compliance app now refreshes its plan status right away — the visit-limit notice and autoblocking allowance update on save instead of lagging until the next hourly sync.
-* Fix: Account setup now confirms an explicit success response before activating a paid plan, so an incomplete or interrupted server reply can no longer leave an account on the wrong plan.
-* Tweak: Banner-script delivery is now server-controlled, so future banner improvements can roll out gradually and safely without requiring a plugin update. Your current banner is unchanged.
-* Tweak: Configuration and plan changes made in your Cookie Compliance dashboard now apply to your site faster. Previously a publish or plan upgrade could take until the next scheduled sync to take effect; your site now refreshes its settings right away via a secure server signal.
-
-= 3.1.1 =
-* Fix: The cookie compliance banner and per-form privacy consent prompts now render correctly on sites where Cloudflare Rocket Loader or a caching/optimizer plugin (WP Rocket, LiteSpeed Cache, Autoptimize, NitroPack, Jetpack Boost) defers script execution. The plugin's inline configuration and per-form helper scripts now signal these tools to skip them, extending the banner-script protection added in 3.0.3.
-* Tweak: The WordPress dashboard widget now shows a protection scorecard — GPC signal, consent records, and visit quota — replacing the previous usage chart.
-
-= 3.1.0 =
-* New: WP Consent API integration — Compliance now registers as the active Consent Management Platform under the [WP Consent API](https://wordpress.org/plugins/wp-consent-api/) when that plugin is installed, so cooperative plugins like WooCommerce, Google Site Kit, Burst Statistics, WP Statistics, AddToAny, and Pixel Manager for WooCommerce automatically gate themselves on the consent state captured by your banner. Hu-manity's four consent levels map to the WP Consent API's five categories: Strictly Necessary → functional (always allowed), Functional → preferences, Analytics → statistics and statistics-anonymous, Marketing → marketing. Global Privacy Control automatically suppresses the marketing category. A new "WP Consent API" toggle on the Configuration tab lets you turn the integration off; it is on by default when both plugins are active.
-* Tweak: The loading screen now reads "Hang tight — this may take a few seconds on slower connections" and the troubleshooting panel waits 15 seconds before appearing, giving slow connections more breathing room before setup suggestions surface.
-
-= 3.0.6 =
-* Tweak: The Consent Security Policy (CSP) warning on the Compliance settings page now clears immediately once a valid .htaccess is detected — reloading the page, clicking Purge Cache, or clicking Pull Configuration each re-evaluate in real time.
-
-= 3.0.5 =
-* Fix: Disabling Autoblocking via the legacy settings form on multisite sites now saves correctly.
-
-= 3.0.4 =
-* Fix: The Compliance settings page no longer breaks on sites where Cloudflare Rocket Loader or a caching/optimizer plugin (WP Rocket, LiteSpeed Cache, Autoptimize, NitroPack, SG Speed Optimizer, or Jetpack Boost) is configured to process WP admin scripts. The plugin's admin bundle now signals these tools to skip it, extending the same banner-script protection added in 3.0.3.
-* Fix: If the Compliance settings page fails to load, you now see a "Loading Compliance dashboard…" message that reveals troubleshooting steps (caching plugin, browser extension, incognito mode) and a link to support — replacing the silent white screen some users hit when a CDN, optimizer, or browser extension blocked the admin bundle.
-
-= 3.0.3 =
-* Tweak: Send client type, plugin version, and admin UI mode (React or Legacy) as HTTP headers on platform API requests to support integration adoption analytics. No effect on banner behavior, site visitors, or consent data.
-* Docs: Added a Privacy section to the readme describing, by service and data category, what the plugin sends to Hu-manity.co services and when. Placed after Installation per WordPress convention. Covers admin-side state stored on the WordPress site (options, transients, localStorage), the visitor IP visibility implied by the banner's direct browser-to-platform requests, retention of plugin-side caches and platform-side account/consent data, sub-processors (Braintree for plugin-initiated payments, additional payment gateway providers for webapp-managed subscriptions, and Hu-manity.co's email subscription service), data processing location (European Union, AWS Ireland), and concrete data-subject rights (deactivation, CSV export, account deletion, and GDPR Article 17 / CCPA erasure of visitor records within a 30-day SLA per GDPR Article 12).
-* Fix: Added JS optimizer exclusion attributes to the banner script tags to prevent caching and performance plugins from delaying consent recording. Covers WP Rocket (data-nowprocket), Autoptimize (data-noptimize), LiteSpeed Cache (data-no-optimize), NitroPack (nitro-exclude), Jetpack Boost (data-jetpack-boost), and Cloudflare Rocket Loader (data-cfasync). Also adds stable IDs (hu-banner-options, hu-banner-js) so users of plugins without attribute support (W3 Total Cache, SG Optimizer, Swift Performance) can enter these as exclusion keywords in their plugin settings.
-* New: GPC banner mode is now configurable directly from the plugin. The Protection tab's GPC panel exposes three options for what visitors see when their browser signals Global Privacy Control — "Show passive notice" (a brief auto-dismiss confirmation that the preference was honored), "Silent" (no on-screen indication), or "Show full banner" (the standard consent flow). When CCPA or other US privacy laws are selected, the plugin defaults to "Show passive notice" — improving transparency without re-displaying the banner on every page. The active mode is also surfaced on the GPC Support card under Compliance Behavior so site admins can see at a glance how GPC manifests for their visitors. The setting can still be changed at any time in the Cookie Compliance web application.
-
-Older versions: see changelog.txt in the plugin folder.
+Older versions (3.1.3 and earlier): see changelog.txt in the plugin folder.
 
 == Upgrade Notice ==
 

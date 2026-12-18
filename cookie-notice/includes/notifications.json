@@ -3,6 +3,7 @@
 		"version": 2,
 		"rangeConvention": "usagePercent ranges are [inclusive, exclusive). null = unbounded. Example: [70, 100] means >= 70% AND < 100%.",
 		"thresholdExceeded": "Matches the plugin's own quota verdict (Cookie_Notice::threshold_exceeded()), not the counters. Required on any rule whose copy asserts that blocking has stopped: the counters can read as over quota on a usage snapshot the plugin refused to act on, and such a rule would then raise a compliance alarm about a site that is still blocking normally.",
+		"engineCondition": "wpDashboard rules only. condition.engine: 'new' limits a rule to sites whose engine is known to be New; a rule without it matches every engine. Any other value matches nothing.",
 		"templateVariables": "{sessionTotal}, {sessionUsed}, {usagePercent} — interpolated at render time with locale-formatted numbers."
 	},
 	"rules": [
@@ -13,7 +14,7 @@
 			"slot": "topBar",
 			"condition": { "tier": "free", "usagePercent": [ 100, null ], "thresholdExceeded": true },
 			"title": "Action Required: Visit limit reached",
-			"description": "Your site has exceeded its free limit of {sessionTotal} visits per 30-day cycle. Cookie autoblocking is now disabled, which means tracking scripts may fire before visitors consent. Upgrade to Pro immediately to restore full compliance protection.",
+			"description": "Your site has exceeded its free limit of {sessionTotal} visits per 30-day cycle. Until the next cycle, scripts are not held for visitors and banner consents are not recorded, so tracking scripts may fire before visitors consent. Your settings stay as you set them. Upgrade to Pro to resume full compliance protection now.",
 			"cta": { "label": "Upgrade to Pro \u2192", "action": "openPricingModal" },
 			"dismissible": false,
 			"icon": "error"
@@ -25,7 +26,7 @@
 			"slot": "topBar",
 			"condition": { "tier": "free", "usagePercent": [ 70, 100 ] },
 			"title": "Approaching your visit limit",
-			"description": "Your site is nearing its free limit for this 30-day cycle ({sessionUsed} / {sessionTotal} visits). If you exceed the limit, cookie autoblocking will be disabled. Upgrade to Pro now for unlimited coverage.",
+			"description": "Your site is nearing its free limit for this 30-day cycle ({sessionUsed} / {sessionTotal} visits). Over the limit, scripts are not held for visitors until the next cycle; your settings stay as you set them. Upgrade to Pro now for unlimited coverage.",
 			"cta": { "label": "Upgrade to Pro \u2192", "action": "openPricingModal" },
 			"dismissible": true,
 			"icon": "warning"
@@ -102,7 +103,7 @@
 			"condition": { "state": "free_near" },
 			"title": "You\u2019re about to lose protection",
 			"gapLabel": "{usagePercent}% used",
-			"description": "You\u2019ve used {usagePercent}% of your limit for this 30-day cycle \u2014 protection switches off at 100%.",
+			"description": "You\u2019ve used {usagePercent}% of your limit for this 30-day cycle \u2014 at 100%, protection pauses until the next cycle.",
 			"cta": { "label": "Upgrade before you hit the limit \u2192", "action": "openWelcomeModal" },
 			"ctaSmall": "Keep protection on \u00b7 go unlimited"
 		},
@@ -152,6 +153,18 @@
 			"description": "Autoblocking is set to allow by default, and the laws you selected ask for consent first. Scripts are still held once someone declines or sends a Global Privacy Control signal.",
 			"cta": { "label": "Review your autoblocking setting \u2192", "action": "openWelcomeModal" },
 			"ctaSmall": "Required where you have selected an opt-in law"
+		},
+		{
+			"id": "dashboard-posture-gap-new",
+			"type": "warning",
+			"priority": 90,
+			"slot": "wpDashboard",
+			"condition": { "state": "posture_gap", "engine": "new" },
+			"title": "Scripts may run before EU and UK visitors choose",
+			"gapLabel": "Autoblocking is off",
+			"description": "Autoblocking is off and region rules are not confirmed, so scripts may run before visitors from the EU and UK choose.",
+			"cta": { "label": "Turn on Autoblocking \u2192", "action": "openPluginPage" },
+			"ctaSmall": "Opens the Autoblocking setting"
 		},
 		{
 			"id": "dashboard-no-laws",
