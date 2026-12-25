@@ -1584,7 +1584,7 @@ class Cookie_Notice_React_Admin_Ajax {
 			'hide_effect'        => [ 'none', 'fade', 'slide' ],
 			'script_placement'   => [ 'header', 'footer' ],
 			'conditional_display' => [ 'hide', 'show' ],
-			'ui_mode'             => [ 'react', 'legacy' ],
+			// Not ui_mode: the only switch is the confirmed one (Cookie_Notice::maybe_switch_ui_mode()).
 		];
 
 		foreach ( $select_fields as $field => $allowed ) {

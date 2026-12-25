@@ -888,6 +888,11 @@
     font-size: 12px;
 }
 
+/* no second payment while the first has no clear answer */
+.cn-form.cn-payment-locked #cn_submit_pro {
+    display: none;
+}
+
 .cn-form.cn-form-disabled[data-action="payment"] {
     pointer-events: none;
     opacity: 0.5;

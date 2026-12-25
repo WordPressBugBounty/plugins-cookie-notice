@@ -6,7 +6,21 @@
 		var btCreditCardsInitialized = false;
 		var btPayPalInitialized = false;
 
+		// '' : the customer may pay. 'sending': a payment waits for its answer. 'locked': it went
+		// through, or nobody knows, so no second one is sent until the page is reloaded.
+		var btPaymentState = '';
+		var btPaymentLockedText = cnWelcomeArgs.paymentUnknown;
+		// a payment was declined: the next one must use what the customer enters, not a stored card
+		var btPaymentRetry = false;
+
 		var btInit = function() {
+			// a form loaded again after the lock
+			if ( btPaymentState === 'locked' ) {
+				cnPaymentLock();
+
+				return;
+			}
+
 			var result = btInitToken();
 
 			if ( result !== false && btCreditCardsInitialized === false ) {
@@ -237,6 +251,75 @@
 			form.find( '.cn-form-feedback' ).html( '<p class="cn-error">' + message + '</p>' ).removeClass( 'cn-hidden' );
 		}
 
+		// keep the message and the other plans, take card and PayPal away
+		var cnPaymentLock = function( message ) {
+			var form = $( 'form.cn-form[data-action="payment"]' );
+
+			btPaymentState = 'locked';
+
+			if ( message )
+				btPaymentLockedText = message;
+
+			cnDisplayError( btPaymentLockedText, form );
+
+			form.addClass( 'cn-payment-locked' ).removeClass( 'cn-form-disabled' );
+		}
+
+		// Why this site refused a payment before the payment code ran, or '' when that is not certain.
+		// WordPress: 403 '-1' ( expired nonce ) and 400 '0' ( logged out ). The plugin: 403 with
+		// wp_send_json_error( [ 'error' => ... ] ), whose text is not escaped by the server.
+		var cnPaymentNotSent = function( xhr ) {
+			if ( ( xhr.status === 403 && xhr.responseText === '-1' ) || ( xhr.status === 400 && xhr.responseText === '0' ) )
+				return cnWelcomeArgs.paymentNotSent;
+
+			var reply = xhr.status === 403 ? xhr.responseJSON : null;
+
+			if ( reply && reply.success === false && reply.data && typeof reply.data.error === 'string' )
+				return $( '<p>' ).text( reply.data.error ).html();
+
+			return '';
+		}
+
+		// The answer to a payment. Only an error that is certain lets the customer pay again: any
+		// other failed request ( 504, no network, no JSON ) may hide a finished payment.
+		var cnPaymentAnswer = function( result, form, target ) {
+			var tryAgain = function( message ) {
+				btPaymentState = '';
+
+				cnDisplayError( message, form );
+
+				// PayPal disables the form while its window is open
+				form.removeClass( 'cn-form-disabled' );
+			};
+
+			result.done( function( response ) {
+				// the app id: paid
+				if ( typeof response === 'string' && response !== '' ) {
+					btPaymentState = 'locked';
+
+					cnWelcomeScreen( target );
+				} else if ( response && response.error && response.outcome !== 'unknown' ) {
+					if ( response.outcome === 'declined' )
+						btPaymentRetry = true;
+
+					tryAgain( response.error );
+				} else
+					cnPaymentLock( response && response.error ? response.error : cnWelcomeArgs.paymentUnknown );
+			} ).fail( function( xhr ) {
+				var notSent = cnPaymentNotSent( xhr );
+
+				if ( notSent )
+					tryAgain( notSent );
+				else
+					cnPaymentLock( cnWelcomeArgs.paymentUnknown );
+			} ).always( function() {
+				$( target ).find( '.cn-spinner' ).removeClass( 'spin' );
+
+				form.removeClass( 'cn-payment-in-progress' );
+				form.find( 'input[name="payment_nonce"]' ).val( '' );
+			} );
+		}
+
 		var cnWelcomeScreen = function( target ) {
 			var screen = $( target ).data( 'screen' );
 			var steps = [1, 2, 3, 4];
@@ -320,6 +403,9 @@
 			// changed in the dashboard meanwhile is kept
 			if ( formAction === 'configure' )
 				formData.cn_laws_baseline = $( form[0] ).find( 'input[name="cn_laws"]' ).filter( function() { return this.defaultChecked; } ).map( function() { return this.value; } ).get().join( ',' );
+
+			if ( formAction === 'payment' && btPaymentRetry )
+				formData.cn_payment_retry = 1;
 
 			// network area?
 			if ( cnWelcomeArgs.network === '1' )
@@ -646,6 +732,18 @@
 					} );
 				// pro
 				} else {
+					// one payment at a time
+					if ( btPaymentState === 'sending' )
+						return false;
+
+					if ( btPaymentState === 'locked' ) {
+						cnPaymentLock();
+
+						$( e.target ).find( '.cn-spinner' ).removeClass( 'spin' );
+
+						return false;
+					}
+
 					// only credit cards
 					if ( $( form[0] ).find( 'input[name="payment_nonce"]' ).val() === '' ) {
 						form.trigger( 'submit' );
@@ -682,6 +780,14 @@
 
 			// get form and process it
 			result = cnWelcomeForm( form );
+
+			if ( formAction === 'payment' ) {
+				btPaymentState = 'sending';
+
+				cnPaymentAnswer( result, form, e.target );
+
+				return false;
+			}
 
 			result.done( function( response ) {
 				// error
@@ -782,12 +888,6 @@
 
 				if ( formAction === 'login_app' )
 					$( form[0] ).data( 'cnAnswering', false );
-
-				// after invalid payment?
-				if ( formAction === 'payment' ) {
-					$( form[0] ).removeClass( 'cn-payment-in-progress' );
-					$( form[0] ).find( 'input[name="payment_nonce"]' ).val( '' );
-				}
 			} );
 
 			return result;

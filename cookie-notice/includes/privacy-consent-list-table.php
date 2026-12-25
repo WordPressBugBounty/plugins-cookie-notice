@@ -185,7 +185,8 @@ class Cookie_Notice_Privacy_Consent_List_Table extends WP_List_Table {
 		$total_pages = $this->get_pagination_arg( 'total_pages' );
 
 		if ( isset( $total_items ) )
-			$response['total_items_i18n'] = sprintf( _n( '1 form', '%s forms', $total_items ), number_format_i18n( $total_items ) );
+			/* translators: %s: number of forms */
+			$response['total_items_i18n'] = sprintf( _n( '%s form', '%s forms', $total_items, 'cookie-notice' ), number_format_i18n( $total_items ) );
 
 		if ( isset( $total_pages ) ) {
 			$response['total_pages'] = $total_pages;

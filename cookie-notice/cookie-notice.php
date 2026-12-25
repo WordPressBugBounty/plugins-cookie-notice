@@ -2,7 +2,7 @@
 /*
 Plugin Name: Cookie Compliance for WordPress – Cookie Consent, GDPR & CCPA
 Description: Cookie Compliance for WordPress (formerly "Compliance by Hu-manity.co" / "Cookie Notice") — the WordPress component of Cookie Compliance, the consent management platform by Hu-manity.co. Cookie consent banner, pre-consent script blocking, Google Consent Mode v2, WP Consent API integration, and consent records for GDPR, CCPA and global data privacy laws.
-Version: 3.1.25
+Version: 3.1.26
 Author: Hu-manity.co
 Author URI: https://hu-manity.co/
 Plugin URI: https://cookie-compliance.co/
@@ -58,6 +58,12 @@ class Cookie_Notice {
 	const REACT_ADMIN_HANDLE          = 'cookie-notice-react-admin';
 	const REACT_ADMIN_BUNDLE_BASENAME = 'cn-admin-react.js';
 	const REACT_ADMIN_INLINE_KEYWORD  = 'cnReactData';
+
+	/**
+	 * Strings of the new interface a language pack must hold before a site that never chose is
+	 * moved to it (is_react_ui_translated()): about 90% of what the shipped bundle holds.
+	 */
+	const REACT_TRANSLATED_MIN        = 800;
 
 	// ── Begin consent law lists ──────────────────────────────────────────────
 	// Both lists come from the banner's law table (includes/law-table.php, generated: each
@@ -205,6 +211,8 @@ class Cookie_Notice {
 			'update_threshold_date'	=> 0,
 			'csp_notice'			=> false,
 			'ui_mode'				=> 'legacy',
+			'ui_mode_chosen'		=> false,
+			'ui_mode_moved'			=> 0, // Unix time; an int, or multi_array_merge() drops the stored one
 			'displayType'			=> 'floating',
 		],
 		'privacy_consent' => [
@@ -230,7 +238,7 @@ class Cookie_Notice {
 			'threshold_exceeded'	=> false,
 			'activation_datetime'	=> 0
 		],
-		'version'	=> '3.1.25'
+		'version'	=> '3.1.26'
 	];
 
 	/**
@@ -291,6 +299,8 @@ class Cookie_Notice {
 		'app_id',
 		'app_key',
 		'ui_mode',
+		'ui_mode_chosen',
+		'ui_mode_moved',
 		'global_override',
 		'global_cookie',
 		'colors',
@@ -436,6 +446,7 @@ class Cookie_Notice {
 		add_action( 'admin_init', [ $this, 'maybe_redirect_after_activation' ] );
 		add_action( 'admin_init', [ $this, 'maybe_show_license_assigned_notice' ] );
 		add_action( 'admin_init', [ $this, 'maybe_switch_ui_mode' ] );
+		add_action( 'admin_init', [ $this, 'maybe_move_to_react_ui' ] );
 		add_action( 'admin_enqueue_scripts', [ $this, 'admin_enqueue_scripts' ] );
 		add_action( 'admin_footer', [ $this, 'deactivate_plugin_template' ] );
 		add_action( 'wp_ajax_cn_dismiss_notice', [ $this, 'ajax_dismiss_admin_notice' ] );
@@ -1447,10 +1458,11 @@ class Cookie_Notice {
 			add_site_option( 'cookie_notice_status', $this->defaults['data'] );
 			add_site_option( 'cookie_notice_version', $this->defaults['version'] );
 
-			// Reactivations: switch network-level option to React UI.
+			// Reactivations: switch network-level option to React UI, unless an admin chose
+			// the interface (maybe_switch_ui_mode() sets ui_mode_chosen).
 			$net_options = get_site_option( 'cookie_notice_options', [] );
 
-			if ( is_array( $net_options ) && ( ! isset( $net_options['ui_mode'] ) || $net_options['ui_mode'] !== 'react' ) ) {
+			if ( is_array( $net_options ) && empty( $net_options['ui_mode_chosen'] ) && ( ! isset( $net_options['ui_mode'] ) || $net_options['ui_mode'] !== 'react' ) ) {
 				$net_options['ui_mode'] = 'react';
 				update_site_option( 'cookie_notice_options', $net_options );
 			}
@@ -1493,23 +1505,26 @@ class Cookie_Notice {
 		add_option( 'cookie_notice_version', $this->defaults['version'], null, false );
 
 		// Reactivations: add_option above is a no-op when the key exists,
-		// so explicitly switch existing sites to React UI on activation.
+		// so explicitly switch existing sites to React UI on activation —
+		// unless an admin chose the interface (maybe_switch_ui_mode() sets ui_mode_chosen).
 		$options = get_option( 'cookie_notice_options', [] );
 
-		if ( is_array( $options ) && ( ! isset( $options['ui_mode'] ) || $options['ui_mode'] !== 'react' ) ) {
+		if ( is_array( $options ) && empty( $options['ui_mode_chosen'] ) && ( ! isset( $options['ui_mode'] ) || $options['ui_mode'] !== 'react' ) ) {
 			$options['ui_mode'] = 'react';
 			update_option( 'cookie_notice_options', $options );
 		}
 	}
 
 	/**
-	 * Redirect to the React admin welcome screen after single-site activation.
+	 * Redirect to the welcome wizard after single-site activation, in the interface the site
+	 * now has: React unless an admin chose classic before (activate_site() keeps that choice).
 	 *
 	 * Fires on admin_init. Reads a short-lived transient set by activation().
 	 * Guards against: network admin, bulk activation, and insufficient caps.
 	 *
-	 * ⚠️ Uses cn_react_welcome=1 (NOT welcome=1) — admin-welcome.js intercepts
-	 *    the ?welcome=1 param and opens the old PHP modal simultaneously if used.
+	 * ⚠️ The URL is cn_get_welcome_url(), which picks the parameter by mode: React needs
+	 *    cn_react_welcome=1 (NOT welcome=1) — admin-welcome.js intercepts the ?welcome=1
+	 *    param and opens the old PHP modal simultaneously if used.
 	 *
 	 * @return void
 	 */
@@ -1535,7 +1550,7 @@ class Cookie_Notice {
 
 		delete_transient( 'cn_activation_redirect' );
 
-		wp_safe_redirect( admin_url( 'admin.php?page=cookie-notice&cn_react_welcome=1' ) );
+		wp_safe_redirect( cn_get_welcome_url() );
 		exit;
 	}
 
@@ -1602,10 +1617,12 @@ class Cookie_Notice {
 	 * Switch the admin UI via ?ui_mode=react|legacy on the plugin page — confirmed, never on a GET.
 	 *
 	 * A GET renders a confirmation page. Its Switch button POSTs ui_mode with a nonce bound
-	 * to that mode, to the clean plugin URL; the POST writes only ui_mode, to the row the
-	 * page renders from, then redirects to the clean URL so a reload cannot repeat it. The
-	 * legacy sidebar card links here for 'react'. 'legacy' is support's way back: same flow,
-	 * and nothing in the UI links to it.
+	 * to that mode, to the clean plugin URL; the POST writes only ui_mode and ui_mode_chosen
+	 * (the admin's explicit choice, which activation keeps and which hides the legacy switch
+	 * notice; the CN_DEV_MODE GET below never records a choice), to the row the page renders
+	 * from, then redirects to the clean URL so a reload cannot repeat it. The legacy sidebar
+	 * card and notice link here for 'react'; the React Settings tab links here for 'legacy'
+	 * (cnReactData.classicUrl). Both links carry cn_confirm=1.
 	 *
 	 * Under CN_DEV_MODE a GET still writes directly (the e2e helpers set the mode that way),
 	 * unless the request carries cn_confirm=1 — the card's link does, so a test that clicks
@@ -1688,8 +1705,12 @@ class Cookie_Notice {
 			return;
 		}
 
-		// Only this key, on a fresh read of the row the page renders from.
-		$this->update_general_option_keys( [ 'ui_mode' => $requested ], $this->is_network_admin() );
+		// Only these keys, on a fresh read of the row the page renders from. A confirmed POST
+		// is the admin's choice (ui_mode_chosen); the CN_DEV_MODE GET is not.
+		// The dev GET to classic also marks the automatic move as done, so the screen it asked
+		// for stays (maybe_move_to_react_ui()).
+		$changes = $dev_write ? [ 'ui_mode' => $requested, 'ui_mode_moved' => $requested === 'legacy' ? 1 : 0 ] : [ 'ui_mode' => $requested, 'ui_mode_chosen' => true ];
+		$this->update_general_option_keys( $changes, $this->is_network_admin() );
 
 		if ( $requested === 'react' )
 			$this->convert_legacy_welcome_dismissed();
@@ -1707,6 +1728,97 @@ class Cookie_Notice {
 
 		wp_safe_redirect( $clean_url );
 		exit;
+	}
+
+	/**
+	 * Move a classic-interface site to the new interface, once, when an admin who may switch
+	 * opens the plugin page and can read the new screen in their own language.
+	 *
+	 * Never a site where an admin chose the interface (ui_mode_chosen) or that was moved
+	 * before (ui_mode_moved). Only on a page view: a form post and ?ui_mode= are the admin's
+	 * own action. Redirects after the write because the menu is already built for classic.
+	 *
+	 * Hooked on admin_init, after maybe_switch_ui_mode().
+	 *
+	 * @global string $pagenow
+	 *
+	 * @return void
+	 */
+	public function maybe_move_to_react_ui() {
+		global $pagenow;
+
+		if ( $pagenow !== 'admin.php' || wp_doing_ajax() || ! isset( $_GET['page'] ) || $_GET['page'] !== 'cookie-notice' )
+			return;
+
+		if ( ! isset( $_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_URI'] ) || $_SERVER['REQUEST_METHOD'] !== 'GET' || isset( $_GET['ui_mode'] ) )
+			return;
+
+		// The new interface needs WordPress 5.0 (wp-i18n, wp_set_script_translations()).
+		if ( ! function_exists( 'wp_set_script_translations' ) )
+			return;
+
+		$general = $this->options['general'];
+
+		if ( $general['ui_mode'] !== 'legacy' || ! empty( $general['ui_mode_chosen'] ) || ! empty( $general['ui_mode_moved'] ) )
+			return;
+
+		if ( headers_sent() || ! $this->can_switch_ui_mode() || ! $this->is_react_ui_translated( get_user_locale() ) )
+			return;
+
+		$network = $this->is_network_admin();
+
+		// The time of the move also keeps the welcome window closed on arrival
+		// (Settings::welcome_dismissed_at()). The welcome flag itself is left alone: classic
+		// reads it too, and stops opening its setup window once it is set.
+		$this->update_general_option_keys( [ 'ui_mode' => 'react', 'ui_mode_moved' => time() ], $network, false );
+
+		// Redirect only once the row holds it, so a refused write cannot loop. This request
+		// then still renders classic: $this->options was not touched.
+		if ( $this->settings->rendered_ui_mode() !== 'react' )
+			return;
+
+		$url = wp_unslash( $_SERVER['REQUEST_URI'] );
+
+		// A classic wizard link must still open the wizard (cn_get_welcome_url()).
+		if ( isset( $_GET['welcome'] ) )
+			$url = add_query_arg( 'cn_react_welcome', '1', remove_query_arg( 'welcome', $url ) );
+
+		wp_safe_redirect( $url );
+		exit;
+	}
+
+	/**
+	 * Is the new interface readable in $locale? English always; any other language only when
+	 * its installed language pack holds most of the new screen's strings, so a language is
+	 * picked up as soon as its pack is filled, with no plugin release.
+	 *
+	 * @param string $locale WordPress locale of the viewer.
+	 * @return bool
+	 */
+	public function is_react_ui_translated( $locale ) {
+		if ( preg_match( '/^en(_|$)/', $locale ) )
+			return true;
+
+		if ( ! preg_match( '/^[A-Za-z0-9_]+$/', $locale ) )
+			return false;
+
+		// The file core loads for the React handle (wp_set_script_translations()).
+		$file = WP_LANG_DIR . '/plugins/cookie-notice-' . $locale . '-' . md5( 'assets/react-admin/' . self::REACT_ADMIN_BUNDLE_BASENAME ) . '.json';
+
+		if ( ! is_readable( $file ) )
+			return false;
+
+		$data = json_decode( (string) file_get_contents( $file ), true );
+		$done = 0;
+
+		if ( isset( $data['locale_data']['messages'] ) && is_array( $data['locale_data']['messages'] ) ) {
+			foreach ( $data['locale_data']['messages'] as $source => $forms ) {
+				if ( $source !== '' && is_array( $forms ) && ! empty( $forms[0] ) )
+					$done++;
+			}
+		}
+
+		return $done >= self::REACT_TRANSLATED_MIN;
 	}
 
 	/**
@@ -1740,9 +1852,6 @@ class Cookie_Notice {
 		$html .= '<div class="cn-ui-mode-confirm">';
 		$html .= '<h1>' . esc_html( $this->ui_mode_switch_title( $mode ) ) . '</h1>';
 		$html .= '<p>' . esc_html__( 'Only the layout of the Cookie Compliance admin screens changes. Your settings, your Cookie Compliance connection and your banner stay as they are.', 'cookie-notice' ) . '</p>';
-
-		if ( $mode === 'react' )
-			$html .= '<p>' . esc_html__( 'There is no button to switch back. Contact support if you need the classic interface.', 'cookie-notice' ) . '</p>';
 
 		$html .= '<form method="post" action="' . esc_url( $url ) . '">';
 		$html .= wp_nonce_field( $action, '_wpnonce', false, false );
@@ -1851,8 +1960,9 @@ class Cookie_Notice {
 			delete_transient( 'cookie_notice_app_quick_config' );
 			delete_transient( 'cookie_notice_app_subscriptions' );
 
-			// delete user meta: every user's dismissal of the legacy switch notice
+			// delete user meta: every user's dismissal of the interface notices
 			delete_metadata( 'user', 0, 'cn_switch_offer_dismissed', '', true );
+			delete_metadata( 'user', 0, 'cn_moved_notice_dismissed', '', true );
 		}
 
 		// remove wp super cache cookie

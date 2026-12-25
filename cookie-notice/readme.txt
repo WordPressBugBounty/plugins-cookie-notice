@@ -4,7 +4,7 @@ Tags: gdpr, compliance, cookies, privacy, google consent mode
 Requires at least: 4.9.6
 Requires PHP: 7.4
 Tested up to: 7.1.5
-Stable tag: 3.1.25
+Stable tag: 3.1.26
 License: MIT License
 License URI: http://opensource.org/licenses/MIT
 
@@ -173,6 +173,13 @@ Yes. Point an MCP-capable assistant (Claude Code, Cursor, and others) at https:/
 5. Cookie Compliance for WordPress — Cookie Consent tab in Banner Only mode, before connecting
 
 == Changelog ==
+
+= 3.1.26 =
+* Fix: A failed card or PayPal payment now tells you what to do next, and a retry on the same screen uses the details you just entered. If it is unclear whether you were charged, payment locks until you reload, so you can check for a receipt first.
+* New: Sites still on the classic interface now move once to the new interface, when it is available in the admin's language. Your settings and banner stay the same.
+* New: You can switch back to the classic interface at any time. From this version on, the plugin keeps your choice.
+* Tweak: Updated the Braintree payment library.
+* Tweak: Visit counts now use correct plural forms in translations, three typos are corrected, and an outdated line about Canada's Bill C-27 is removed.
 
 = 3.1.25 =
 * Tweak: On sites using the New engine, the Consent Behavior screen no longer shows settings the New banner does not use (count scroll, count click, count close, lock page) unless one is switched on (count close only while the close button is shown), and then it shows a note that it still applies if the site loads the Classic snippet.

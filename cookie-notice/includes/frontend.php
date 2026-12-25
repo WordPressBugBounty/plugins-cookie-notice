@@ -906,11 +906,13 @@ class Cookie_Notice_Frontend {
 			// Known, measured, accepted: seeding gpcSupportMode lets the GPC silent path
 			// run before the remote config, where the session record still carries the
 			// widget's built-in expiry (defaults.config.expiry, 30) and version.config 0
-			// rather than the site's own consentExpiry and config version. Across live
-			// apps ZERO have consentExpiry[0] below 30, so this can only ever shorten a
-			// consent window, never lengthen one; 25 apps see the shorter window and the
-			// audit field reads lastVersion 0. Both are widget-side quirks this exposes
-			// rather than creates.
+			// rather than the site's own consent duration and config version. The site's
+			// default (no visitor choice) is 365 days, or the longest saved consentExpiry
+			// value up to 365. Intended rule: until the config lands the widget keeps the
+			// built-in 30 days. That only shortens the window when the site's default is
+			// 30 or more; a list with every value below 30 is not guaranteed. The audit
+			// field reads lastVersion 0. Both are widget-side quirks this exposes rather
+			// than creates.
 			//
 			// Per-key presence, deliberately: an absent key here means the widget
 			// receives nothing for it and falls back to its own default, because

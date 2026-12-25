@@ -61,6 +61,7 @@ class Cookie_Notice_Settings {
 		add_action( 'wp_ajax_cn_purge_cache', [ $this, 'ajax_purge_cache' ] );
 		add_action( 'wp_ajax_cn-get-group-rules-values', [ $this, 'get_group_rule_values' ] );
 		add_action( 'wp_ajax_cn_dismiss_switch_offer', [ $this, 'ajax_dismiss_switch_offer' ] );
+		add_action( 'wp_ajax_cn_dismiss_moved_notice', [ $this, 'ajax_dismiss_moved_notice' ] );
 		add_action( 'admin_notices', [ $this, 'settings_errors' ] );
 		add_action( 'network_admin_notices', [ $this, 'settings_errors' ] );
 	}
@@ -461,6 +462,8 @@ class Cookie_Notice_Settings {
 			<h2>' . esc_html__( 'Cookie Compliance', 'cookie-notice' ) . '</h2>';
 
 		if ( $ui_mode === 'react' ) {
+			echo $this->moved_notice();
+
 			// Server-side fallback markup. React's createRoot().render() replaces
 			// these children on mount, so users only ever see this content if the
 			// JS bundle failed to load, was blocked, or threw before React could
@@ -760,7 +763,7 @@ class Cookie_Notice_Settings {
 					<div class="inner">
 						<h2>' . esc_html__( 'A new interface is available', 'cookie-notice' ) . '</h2>
 						<p>' . esc_html__( 'The same settings, connection and banner, in a new layout.', 'cookie-notice' ) . '</p>
-						<p><a href="' . esc_url( $this->switch_to_react_url() ) . '" class="button button-primary">' . esc_html__( 'Switch to the new interface', 'cookie-notice' ) . '</a></p>
+						<p><a href="' . esc_url( $this->switch_ui_mode_url( 'react' ) ) . '" class="button button-primary">' . esc_html__( 'Switch to the new interface', 'cookie-notice' ) . '</a></p>
 					</div>
 				</div>
 			</div>';
@@ -769,7 +772,8 @@ class Cookie_Notice_Settings {
 	/**
 	 * The legacy screen's notice that offers the switch to React. It has the same gate and
 	 * link as switch_to_react_card(), and it stays hidden after this user dismisses it
-	 * (ajax_dismiss_switch_offer()). The link opens the confirmation page. The click does
+	 * (ajax_dismiss_switch_offer()) or once an admin chose the interface (ui_mode_chosen; the
+	 * sidebar card stays as the quiet way forward). The link opens the confirmation page. The click does
 	 * not switch. `inline`: options_page() prints it right under the page title, and core's
 	 * common.js does not move it.
 	 *
@@ -778,13 +782,13 @@ class Cookie_Notice_Settings {
 	public function switch_offer_notice() {
 		$cn = Cookie_Notice();
 
-		if ( $cn->options['general']['ui_mode'] !== 'legacy' || ! $cn->can_switch_ui_mode() || get_user_meta( get_current_user_id(), 'cn_switch_offer_dismissed', true ) )
+		if ( $cn->options['general']['ui_mode'] !== 'legacy' || ! empty( $cn->options['general']['ui_mode_chosen'] ) || ! $cn->can_switch_ui_mode() || get_user_meta( get_current_user_id(), 'cn_switch_offer_dismissed', true ) )
 			return '';
 
 		return '
 			<div class="notice notice-info is-dismissible inline cn-switch-offer" data-nonce="' . esc_attr( wp_create_nonce( 'cn_dismiss_switch_offer' ) ) . '">
 				<p><strong>' . esc_html__( 'A new interface is available', 'cookie-notice' ) . '</strong> ' . esc_html__( 'The same settings, connection and banner, in a new layout.', 'cookie-notice' ) . '</p>
-				<p><a href="' . esc_url( $this->switch_to_react_url() ) . '" class="button button-primary">' . esc_html__( 'Switch to the new interface', 'cookie-notice' ) . '</a></p>
+				<p><a href="' . esc_url( $this->switch_ui_mode_url( 'react' ) ) . '" class="button button-primary">' . esc_html__( 'Switch to the new interface', 'cookie-notice' ) . '</a></p>
 			</div>';
 	}
 
@@ -807,16 +811,75 @@ class Cookie_Notice_Settings {
 	}
 
 	/**
-	 * The confirmed switch to React, on the plugin page this screen renders from.
-	 * cn_confirm=1 makes the link open the confirmation page also under CN_DEV_MODE
-	 * (Cookie_Notice::maybe_switch_ui_mode()).
+	 * The new screen's note on a site the plugin moved there, with the way back. Hidden once an
+	 * admin chose the interface, or after this user dismisses it.
 	 *
 	 * @return string
 	 */
-	private function switch_to_react_url() {
+	public function moved_notice() {
+		$cn = Cookie_Notice();
+
+		if ( $cn->options['general']['ui_mode'] !== 'react' || empty( $cn->options['general']['ui_mode_moved'] ) || ! empty( $cn->options['general']['ui_mode_chosen'] ) || ! $cn->can_switch_ui_mode() || get_user_meta( get_current_user_id(), 'cn_moved_notice_dismissed', true ) )
+			return '';
+
+		return '
+			<div class="notice notice-info is-dismissible inline cn-switch-offer" data-action="cn_dismiss_moved_notice" data-nonce="' . esc_attr( wp_create_nonce( 'cn_dismiss_moved_notice' ) ) . '">
+				<p><strong>' . esc_html__( 'The same settings, connection and banner, in a new layout.', 'cookie-notice' ) . '</strong></p>
+				<p><a href="' . esc_url( $this->switch_ui_mode_url( 'legacy' ) ) . '">' . esc_html__( 'Switch to the classic interface', 'cookie-notice' ) . '</a></p>
+			</div>';
+	}
+
+	/**
+	 * When the welcome window was last closed, as the new interface reads it: it opens the window
+	 * on a Banner Only site 30 days after this. On a site the plugin moved there, never earlier
+	 * than the move, so the window does not open on arrival.
+	 *
+	 * @return string
+	 */
+	public function welcome_dismissed_at() {
+		$cn        = Cookie_Notice();
+		$dismissed = (string) Cookie_Notice_Store::get( 'cookie_notice_welcome_dismissed', '', $cn->is_network_admin() );
+		$moved     = (int) $cn->options['general']['ui_mode_moved'];
+
+		if ( ! $moved )
+			return $dismissed;
+
+		// As current_time( 'mysql' ) writes the stored flag. Not wp_date(): WordPress 5.3+.
+		$moved = gmdate( 'Y-m-d H:i:s', $moved + (int) ( (float) get_option( 'gmt_offset' ) * HOUR_IN_SECONDS ) );
+
+		return strcmp( $dismissed, $moved ) > 0 ? $dismissed : $moved;
+	}
+
+	/**
+	 * Dismiss the moved note for the current user (user meta only).
+	 *
+	 * @return void
+	 */
+	public function ajax_dismiss_moved_notice() {
+		if ( ! Cookie_Notice()->can_switch_ui_mode() )
+			wp_send_json_error( [ 'error' => 'Insufficient permissions.' ], 403 );
+
+		if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['nonce'] ) ), 'cn_dismiss_moved_notice' ) )
+			wp_send_json_error( [ 'error' => 'Invalid nonce.' ], 403 );
+
+		update_user_meta( get_current_user_id(), 'cn_moved_notice_dismissed', 1 );
+
+		wp_send_json_success();
+	}
+
+	/**
+	 * The confirmed switch to $mode, on the plugin page this screen renders from: 'react' for
+	 * the legacy card and notice, 'legacy' for the React Settings tab (cnReactData.classicUrl).
+	 * cn_confirm=1 makes the link open the confirmation page also under CN_DEV_MODE
+	 * (Cookie_Notice::maybe_switch_ui_mode()).
+	 *
+	 * @param string $mode 'react' or 'legacy'.
+	 * @return string
+	 */
+	private function switch_ui_mode_url( $mode ) {
 		$base = Cookie_Notice()->is_network_admin() ? network_admin_url( 'admin.php?page=cookie-notice' ) : admin_url( 'admin.php?page=cookie-notice' );
 
-		return add_query_arg( [ 'ui_mode' => 'react', 'cn_confirm' => '1' ], $base );
+		return add_query_arg( [ 'ui_mode' => $mode, 'cn_confirm' => '1' ], $base );
 	}
 
 	/**
@@ -2333,7 +2396,7 @@ class Cookie_Notice_Settings {
 
 		// display notice?
 		if ( $allow_notice && $pagenow === 'admin.php' && isset( $_GET['page'] ) && $_GET['page'] === 'cookie-notice' && $cn->get_status() === 'active' && $this->refresh_csp_notice() ) {
-			add_settings_error( 'cn_cookie_notice_options', 'cookie_notice_csp_warning', esc_html__( "It looks like some of the Consent Security Policy (CSP) records in your website's .htaccess file may be causing Cookie Compliance loading problems. Make sure you allow loading of Cookie Compliance resources by adding the following record:", 'cookie-notice') . '<br><code>' .  esc_html__( "img-src data:; style-src 'unsafe-inline'; connect-src *.hu-manity.co; script-src 'unsafe-inline' *.hu-manity.co" ) . '</code>', 'error' );
+			add_settings_error( 'cn_cookie_notice_options', 'cookie_notice_csp_warning', esc_html__( "It looks like some of the Content Security Policy (CSP) records in your website's .htaccess file may be causing Cookie Compliance loading problems. Make sure you allow loading of Cookie Compliance resources by adding the following record:", 'cookie-notice') . '<br><code>' .  esc_html__( "img-src data:; style-src 'unsafe-inline'; connect-src *.hu-manity.co; script-src 'unsafe-inline' *.hu-manity.co" ) . '</code>', 'error' );
 		}
 	}
 
@@ -2617,19 +2680,21 @@ class Cookie_Notice_Settings {
 	}
 
 	/**
-	 * The options row a React "Reset to defaults" writes: the defaults, keeping the
-	 * connection, the admin UI mode, the network switches, the Protection-tab blocking
-	 * switches and the plugin's own
-	 * notice bookkeeping. Legacy's reset (validate_options) instead disconnects the site
-	 * and returns it to the legacy screen; the React one does not (decision 2026-10-05).
+	 * The options row a "Reset to defaults" writes: the defaults, keeping $keeps from the
+	 * stored row. The React reset keeps RESET_KEEPS_UI and $reset_keeps: the connection, the
+	 * admin UI mode and whether an admin chose it, the network switches, the Protection-tab
+	 * blocking switches and the plugin's own notice bookkeeping. The legacy reset
+	 * (validate_options(), validate_network_options()) keeps RESET_KEEPS_UI only, so it
+	 * disconnects the site; the React one does not (decision 2026-10-05).
 	 *
-	 * @param array $current The stored row
+	 * @param array         $current The stored row
+	 * @param string[]|null $keeps   Keys to keep; null = the React reset's.
 	 * @return array
 	 */
-	public function get_reset_options( $current ) {
+	public function get_reset_options( $current, $keeps = null ) {
 		$options = Cookie_Notice()->defaults['general'];
 
-		foreach ( self::$reset_keeps as $key ) {
+		foreach ( $keeps ?? array_merge( self::RESET_KEEPS_UI, self::$reset_keeps ) as $key ) {
 			if ( array_key_exists( $key, $current ) )
 				$options[$key] = $current[$key];
 		}
@@ -2638,14 +2703,21 @@ class Cookie_Notice_Settings {
 	}
 
 	/**
-	 * Keys a React reset keeps from the stored row. See get_reset_options().
+	 * Keys every reset keeps from the stored row, React and legacy: the admin interface and
+	 * whether an admin chose it (activation keeps a chosen one). See get_reset_options().
+	 *
+	 * @var string[]
+	 */
+	const RESET_KEEPS_UI = [ 'ui_mode', 'ui_mode_chosen', 'ui_mode_moved' ];
+
+	/**
+	 * Keys a React reset keeps from the stored row besides RESET_KEEPS_UI. See get_reset_options().
 	 *
 	 * @var string[]
 	 */
 	public static $reset_keeps = [
 		'app_id',
 		'app_key',
-		'ui_mode',
 		'global_override',
 		'global_cookie',
 		'app_blocking',
@@ -3073,7 +3145,8 @@ class Cookie_Notice_Settings {
 
 			add_settings_error( 'cn_cookie_notice_options', 'save_cookie_notice_options', esc_html__( 'Settings saved.', 'cookie-notice' ), 'updated' );
 		} elseif ( isset( $_POST['reset_cookie_notice_options'] ) ) {
-			$input = $cn->defaults['general'];
+			// The defaults, keeping only the admin interface and whether an admin chose it.
+			$input = $this->get_reset_options( (array) Cookie_Notice_Store::get( 'cookie_notice_options', [], $is_network ), self::RESET_KEEPS_UI );
 
 			add_settings_error( 'cn_cookie_notice_options', 'reset_cookie_notice_options', esc_html__( 'Settings restored to defaults.', 'cookie-notice' ), 'updated' );
 
@@ -3149,14 +3222,15 @@ class Cookie_Notice_Settings {
 					$cn->defaults['general']['update_notice'] = false;
 					$cn->defaults['general']['update_notice_diss'] = false;
 
-					// silent options validation
-					$this->validate_options( $cn->defaults['general'] );
+					// silent options validation; its reset branch builds the row (the defaults,
+					// keeping RESET_KEEPS_UI from the network row)
+					$row = $this->validate_options( $cn->defaults['general'] );
 
 					// update database
-					update_site_option( 'cookie_notice_options', $cn->defaults['general'] );
+					update_site_option( 'cookie_notice_options', $row );
 
 					// update settings
-					$cn->options['general'] = $cn->network_options['general'] = $cn->defaults['general'];
+					$cn->options['general'] = $cn->network_options['general'] = $row;
 				}
 			}
 
@@ -3332,6 +3406,8 @@ class Cookie_Notice_Settings {
 					'loginAppNonce'      => wp_create_nonce( 'cn_api_login_app' ),
 					'paymentNonce'       => wp_create_nonce( 'cn_api_payment' ),
 					'uiMode'             => $ui_mode,
+					// The link back to the classic interface: only for a viewer who may switch.
+					'classicUrl'         => $cn->can_switch_ui_mode() ? $this->switch_ui_mode_url( 'legacy' ) : '',
 					'network'            => $cn->is_network_admin(),
 					// A site under Global Settings Override: settings disabled, no blocking claim.
 					'networkOverride'    => $this->network_managed(),
@@ -3357,7 +3433,7 @@ class Cookie_Notice_Settings {
 					// The scope their React writers use (react-admin-ajax.php dismiss_welcome(),
 					// complete_setup_wizard()): the network row in the Network Admin, where
 					// get_option() would read the MAIN SITE's flag instead.
-					'welcomeDismissedAt'      => Cookie_Notice_Store::get( 'cookie_notice_welcome_dismissed', '', $cn->is_network_admin() ),
+					'welcomeDismissedAt'      => $cn->settings->welcome_dismissed_at(),
 					'setupWizardComplete'     => (bool) Cookie_Notice_Store::get( 'cookie_notice_setup_wizard_complete', false, $cn->is_network_admin() ),
 					// is_network_options(), not is_network_admin() — this row's
 					// writers and its other three readers all use it. See the regulations

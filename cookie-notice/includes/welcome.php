@@ -116,9 +116,9 @@ class Cookie_Notice_Welcome {
 		wp_enqueue_script( 'cookie-notice-modaal', COOKIE_NOTICE_URL . '/assets/modaal/js/modaal.min.js', [], $cn->defaults['version'] );
 		wp_enqueue_script( 'cookie-notice-spectrum', COOKIE_NOTICE_URL . '/assets/spectrum/spectrum.min.js', [], $cn->defaults['version'] );
 		wp_enqueue_script( 'cookie-notice-welcome', COOKIE_NOTICE_URL . '/js/admin-welcome.js', [ 'jquery', 'jquery-ui-core', 'jquery-ui-progressbar' ], $cn->defaults['version'] );
-		wp_enqueue_script( 'cookie-notice-braintree-client', 'https://js.braintreegateway.com/web/3.71.0/js/client.min.js', [], null, false );
-		wp_enqueue_script( 'cookie-notice-braintree-hostedfields', 'https://js.braintreegateway.com/web/3.71.0/js/hosted-fields.min.js', [], null, false );
-		wp_enqueue_script( 'cookie-notice-braintree-paypal', 'https://js.braintreegateway.com/web/3.71.0/js/paypal-checkout.min.js', [], null, false );
+		wp_enqueue_script( 'cookie-notice-braintree-client', 'https://js.braintreegateway.com/web/3.148.0/js/client.min.js', [], null, false );
+		wp_enqueue_script( 'cookie-notice-braintree-hostedfields', 'https://js.braintreegateway.com/web/3.148.0/js/hosted-fields.min.js', [], null, false );
+		wp_enqueue_script( 'cookie-notice-braintree-paypal', 'https://js.braintreegateway.com/web/3.148.0/js/paypal-checkout.min.js', [], null, false );
 
 		// check network
 		$network = $cn->is_network_admin();
@@ -142,6 +142,8 @@ class Cookie_Notice_Welcome {
 			'compliancePassed'	=> sprintf( esc_html__( '%sCompliance Passed!%sCongratulations. Your website meets minimum viable compliance.', 'cookie-notice' ), '<em>', '</em>' ),
 			'licensesAvailable'	=> esc_html__( 'available', 'cookie-notice' ),
 			'invalidFields'		=> esc_html__( 'Please fill all the required fields.', 'cookie-notice' ),
+			'paymentUnknown'	=> esc_html__( 'We could not confirm your upgrade with Cookie Compliance — the connection failed while we were waiting for an answer, so we do not know whether the payment went through. Please check your email for a receipt and contact support before trying again, so you are not charged twice.', 'cookie-notice' ),
+			'paymentNotSent'	=> esc_html__( 'Nothing was charged. Please reload the page, sign in again if asked, and try again.', 'cookie-notice' ),
 			'dismissed'			=> (bool) get_option( 'cookie_notice_welcome_dismissed', false )
 		];
 

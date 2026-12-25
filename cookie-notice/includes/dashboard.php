@@ -396,7 +396,7 @@ class Cookie_Notice_Dashboard {
 				'labels' => [],
 				'datasets' => [
 					0 => [
-						'label'					=> __( 'Privacy Content Logs', 'cookie-notice' ),
+						'label'					=> __( 'Privacy Consent Logs', 'cookie-notice' ),
 						'data'					=> [],
 						'fill'					=> true,
 						'backgroundColor'		=> 'rgba(32, 193, 158, 0.3)',
@@ -1222,8 +1222,8 @@ class Cookie_Notice_Dashboard {
 			$status = $s['exceeded'] ? 'crit' : ( $s['threshold_used'] >= 70 ? 'warn' : 'ok' );
 			// ── End visit-limit box severity ─────────────────────────────────
 			$usage_str = sprintf(
-				/* translators: 1: visits used, 2: visit threshold */
-				esc_html__( '%1$s / %2$s visits', 'cookie-notice' ),
+				/* translators: 1: visits used, 2: visit limit. The plural form follows the visit limit (2). */
+				esc_html( _n( '%1$s / %2$s visit', '%1$s / %2$s visits', (int) $s['threshold'], 'cookie-notice' ) ),
 				number_format_i18n( $s['visits'] ),
 				number_format_i18n( $s['threshold'] )
 			);

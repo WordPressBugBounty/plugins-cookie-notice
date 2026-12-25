@@ -196,7 +196,7 @@
 			const notice = target.closest( '.cn-switch-offer' );
 
 			if ( notice ) {
-				sendEngineNoticeRequest( { action: 'cn_dismiss_switch_offer', nonce: notice.dataset.nonce } );
+				sendEngineNoticeRequest( { action: notice.dataset.action || 'cn_dismiss_switch_offer', nonce: notice.dataset.nonce } );
 			}
 		} );
 	} );

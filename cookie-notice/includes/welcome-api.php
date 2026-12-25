@@ -345,7 +345,9 @@ class Cookie_Notice_Welcome_API {
 				// ── End get_customer unreachable guard ───────────────────────────
 
 				// user found?
-				if ( ! empty( $result->id ) ) {
+				$customer_found = ! empty( $result->id );
+
+				if ( $customer_found ) {
 					$customer = $result;
 				// create user
 				} else {
@@ -358,6 +360,14 @@ class Cookie_Notice_Welcome_API {
 							'paymentMethodNonce'	=> sanitize_key( $_POST['payment_nonce'] )
 						]
 					);
+
+					// refused: say what to do next
+					$refusal = $this->payment_refusal( $result, $admin_email );
+
+					if ( $refusal !== null ) {
+						$response = $refusal;
+						break;
+					}
 
 					if ( ! empty( $result->success ) )
 						$customer = $result->customer;
@@ -379,6 +389,12 @@ class Cookie_Notice_Welcome_API {
 
 				// customer available payment methods
 				$payment_methods = ! empty( $customer->paymentMethods ) ? $customer->paymentMethods : [];
+
+				// A new try after a decline: a stored match is what was just refused, and its number can
+				// be right with an old expiry date. Use none, so what the customer entered now is stored
+				// below. Not for a customer created above: that call has already used the nonce.
+				if ( $customer_found && ! empty( $_POST['cn_payment_retry'] ) )
+					$payment_methods = [];
 
 				// try to find payment method
 				if ( ! empty( $payment_methods ) && is_array( $payment_methods ) ) {
@@ -402,11 +418,19 @@ class Cookie_Notice_Welcome_API {
 						]
 					);
 
+					// refused: say what to do next
+					$refusal = $this->payment_refusal( $result, $admin_email );
+
+					if ( $refusal !== null ) {
+						$response = $refusal;
+						break;
+					}
+
 					// payment method created successfully?
 					if ( ! empty( $result->success ) ) {
 						$payment_method = $result->paymentMethod;
 					} else {
-						$response = [ 'error' => esc_html__( 'Unable to create payment mehotd.', 'cookie-notice' ) ];
+						$response = [ 'error' => esc_html__( 'Unable to create payment method.', 'cookie-notice' ) ];
 						break;
 					}
 				}
@@ -426,14 +450,25 @@ class Cookie_Notice_Welcome_API {
 					]
 				);
 
+				// A refusal the platform explained. No answer at all is not one: it goes on to the
+				// gate below, which says we do not know whether the payment went through.
+				$refusal = $this->payment_refusal( $subscription, $admin_email );
+
+				if ( $refusal !== null ) {
+					$response = $refusal;
+					break;
+				}
+
 				// ── Begin create_subscription success gate ───────────────────────
 				// THE MONEY PATH. Nothing here may report an upgrade this code did not
 				// watch the platform confirm, and nothing here may tell the customer what
 				// happened to their card — because this is the call that moves it.
 				//
 				// Which call takes the money: create_customer and create_payment_method
-				// only VAULT (Account API braintree.controller.ts — gateway.customer.create
-				// and gateway.paymentMethod.create, neither with verifyCard). It is
+				// STORE the card and never bill (Account API braintree.controller.ts —
+				// gateway.customer.create and gateway.paymentMethod.create). The gateway checks
+				// the card when it stores it, by its own settings, not by a verifyCard option in
+				// that code, so a wrong card is usually declined there, before any charge. It is
 				// gateway.subscription.create, the call above, that bills — its result
 				// carries subscription.transactions[0], which licensePayment.service.ts
 				// persists as the transaction id and amount.
@@ -461,12 +496,28 @@ class Cookie_Notice_Welcome_API {
 
 				if ( ! $subscription_ok ) {
 					// Prefer what the platform said, when it said anything. An ErrorResult
-					// carries ->message; the framework's own errors carry ->error.
-					if ( is_object( $subscription ) && ! empty( $subscription->message ) )
-						$error = $subscription->message;
-					elseif ( is_object( $subscription ) && ! empty( $subscription->error ) )
-						$error = $subscription->error;
-					else
+					// carries ->message; the framework's own errors carry ->error. Text only:
+					// the screens cannot show an object.
+					$error = '';
+
+					foreach ( [ 'message', 'error' ] as $key ) {
+						if ( $error === '' && is_object( $subscription ) && isset( $subscription->$key ) && is_string( $subscription->$key ) )
+							$error = trim( $subscription->$key );
+					}
+
+					// The platform stopped before it called the gateway: certain, so not 'unknown'.
+					if ( $error !== '' && isset( $subscription->i18n_msg ) && $subscription->i18n_msg === 'payment_not_started' ) {
+						$response = [ 'error' => $error, 'outcome' => 'refused' ];
+						break;
+					}
+
+					if ( $error !== '' ) {
+						// The form is gone after this, so say what to do next. Two replies say it
+						// already: Shopify's ( the payment was received, support will write ) and
+						// the platform's own "we could not confirm".
+						if ( ! isset( $subscription->i18n_msg ) || ! in_array( $subscription->i18n_msg, [ 'billed_by_shopify_after_payment', 'payment_unconfirmed' ], true ) )
+							$error .= ( preg_match( '/[.!?]$/', $error ) ? ' ' : '. ' ) . __( 'Check your email for a receipt, and contact support before you pay again.', 'cookie-notice' );
+					} else
 						// We never got an answer, so we do not have one to give. Do NOT say the
 						// card was not charged: subscription.create bills immediately, and a
 						// timeout AFTER the gateway wrote is exactly the case this branch
@@ -476,7 +527,9 @@ class Cookie_Notice_Welcome_API {
 						// SECOND subscription and a SECOND charge, neither undoable from here.
 						$error = __( 'We could not confirm your upgrade with Cookie Compliance — the connection failed while we were waiting for an answer, so we do not know whether the payment went through. Please check your email for a receipt and contact support before trying again, so you are not charged twice.', 'cookie-notice' );
 
-					$response = [ 'error' => $error ];
+					// 'unknown' whatever else the text is, a platform message too ("charged, but ..."):
+					// the screens then keep payment locked until the page is reloaded.
+					$response = [ 'error' => $error, 'outcome' => 'unknown' ];
 					break;
 				}
 				// ── End create_subscription success gate ─────────────────────────
@@ -1542,6 +1595,101 @@ class Cookie_Notice_Welcome_API {
 		}
 
 		return $response;
+	}
+
+	/**
+	 * What to tell the customer when the platform refused a card, or null when the reply is
+	 * not a refusal it explained (a success, no answer, any other error).
+	 *
+	 * Serves create_customer, create_payment_method and create_subscription. The gateway checks
+	 * the card when it stores it, so a wrong number, date or CVV is already refused in the first two.
+	 *
+	 * - 'email_verification_required' (in `error` or `i18n_msg`): the platform wants a confirmed
+	 *   email first. Nothing reached the gateway.
+	 * - 'too_many_card_attempts' and 'access_denied', sent the same way: the account may not use a
+	 *   card now. Nothing reached the gateway.
+	 * - `declineReason`: the kind of decline. A platform that does not send it is read from the
+	 *   Braintree result: the status of its card check (`verification`) or `transaction`.
+	 *
+	 * The texts say what to do next and never state a cause as certain.
+	 *
+	 * `outcome` in a payment's error reply tells both screens what may follow:
+	 * - 'declined': nothing was charged. The next try sends cn_payment_retry, so what the customer
+	 *   enters then is used, not the stored card that was refused.
+	 * - 'verify_email', 'refused' (the gate sets it too, for 'payment_not_started'): nothing was
+	 *   charged. The next try is an ordinary one.
+	 * - 'unknown' (set by the create_subscription success gate, never here): it may have been
+	 *   charged. Payment stays locked until the page is reloaded.
+	 * - none: it stopped before the call that charges, so the customer may try again.
+	 *
+	 * @param mixed $result The decoded reply from request().
+	 * @param string $email The signed-in account's email, '' when unknown.
+	 * @return array|null
+	 */
+	private function payment_refusal( $result, $email = '' ) {
+		if ( ! is_object( $result ) || ! empty( $result->success ) )
+			return null;
+
+		foreach ( [ 'error', 'i18n_msg' ] as $key ) {
+			if ( isset( $result->$key ) && $result->$key === 'email_verification_required' ) {
+				if ( is_string( $email ) && $email !== '' )
+					/* translators: %s: the account's email address. */
+					$text = sprintf( __( 'For security, please confirm your email first. Nothing was charged. Open the link we sent to %s, then come back here and press the button again. If you cannot find the email, check your spam folder.', 'cookie-notice' ), $email );
+				else
+					$text = __( 'For security, please confirm your email first. Nothing was charged. Open the link we sent to your account email address, then come back here and press the button again. If you cannot find the email, check your spam folder.', 'cookie-notice' );
+
+				return [ 'error' => $text, 'outcome' => 'verify_email' ];
+			}
+
+			if ( isset( $result->$key ) && $result->$key === 'too_many_card_attempts' )
+				return [ 'error' => __( 'Too many cards were declined. Nothing was charged. Please wait one hour, or contact support.', 'cookie-notice' ), 'outcome' => 'refused' ];
+
+			if ( isset( $result->$key ) && $result->$key === 'access_denied' )
+				return [ 'error' => __( 'This account cannot pay here. Nothing was charged. Please contact support.', 'cookie-notice' ), 'outcome' => 'refused' ];
+		}
+
+		$reason = isset( $result->declineReason ) && is_string( $result->declineReason ) ? $result->declineReason : '';
+
+		// a platform that does not name the reason: is it a decline at all?
+		if ( $reason === '' ) {
+			$declined = false;
+
+			foreach ( [ 'verification', 'transaction' ] as $key ) {
+				if ( isset( $result->$key->status ) && in_array( $result->$key->status, [ 'processor_declined', 'gateway_rejected' ], true ) )
+					$declined = true;
+			}
+
+			if ( ! $declined )
+				return null;
+		}
+
+		switch ( $reason ) {
+			case 'check_details':
+				$text = __( 'The payment did not go through. Please check the card number, expiry date and CVV, then try again.', 'cookie-notice' );
+				break;
+
+			case 'card_dead':
+				$text = __( 'The payment did not go through. The card may be expired or replaced. Please use another card.', 'cookie-notice' );
+				break;
+
+			case 'issuer_block':
+				$text = __( 'The payment did not go through. Please contact your bank, or use another card.', 'cookie-notice' );
+				break;
+
+			case 'insufficient_funds':
+				$text = __( 'The payment did not go through. Please use another card.', 'cookie-notice' );
+				break;
+
+			case 'paypal':
+				$text = __( 'The payment did not go through. Please check your PayPal account, or pay with a card.', 'cookie-notice' );
+				break;
+
+			// 'bank_declined', 'unknown', and any reason added later
+			default:
+				$text = __( 'The payment did not go through. Please use another card, or contact your bank.', 'cookie-notice' );
+		}
+
+		return [ 'error' => $text, 'outcome' => 'declined' ];
 	}
 
 	/**
