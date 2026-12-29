@@ -696,6 +696,95 @@
 			} );
 		}
 
+		// changes that wait in the draft, not live yet: the notice, and the Autoblocking checkbox
+		var pendingNotice = $( '#cn-pending-changes' );
+
+		if ( pendingNotice.length ) {
+			var blockingInput = $( 'input[name="cookie_notice_options[app_blocking]"]' );
+			var blockingShown = $( 'input[name="cookie_notice_options[app_blocking_shown]"]' );
+			var blockingTouched = false;
+			var adminRequest = function( data ) {
+				if ( cnArgs.network )
+					data.cn_network = 1;
+
+				return $.ajax( { url: cnArgs.ajaxURL, type: 'POST', dataType: 'json', data: data } );
+			};
+			var pullLive = function() {
+				return adminRequest( { action: 'cn_api_request', request: 'sync_config', nonce: cnArgs.nonceSyncConfig } );
+			};
+			// the checkbox shows, and the save compares with, this value; a choice already made here stays
+			var showBlocking = function( on ) {
+				if ( ! blockingTouched )
+					blockingInput.prop( 'checked', on );
+
+				blockingShown.val( on ? '1' : '0' );
+			};
+
+			blockingInput.on( 'change', function() {
+				blockingTouched = true;
+			} );
+
+			// WordPress may have an old copy of what is live
+			if ( pendingNotice.data( 'pull' ) === 1 )
+				pullLive();
+
+			adminRequest( { action: 'cn_react_pending', nonce: cnArgs.noncePending } ).done( function( response ) {
+				// no answer: the page stays as it is
+				if ( ! response || ! response.success )
+					return;
+
+				pendingNotice.toggle( response.data.pending );
+
+				// a save that made the draft equal to live again leaves nothing to publish
+				if ( ! response.data.pending )
+					$( '[id^="setting-error-cn_autoblocking_held_"]' ).hide();
+
+				if ( response.data.pending && typeof response.data.draft.autoblocking === 'boolean' ) {
+					var draftBlocking = response.data.draft.autoblocking;
+
+					showBlocking( draftBlocking );
+
+					if ( draftBlocking !== ( $( '#cn_app_blocking' ).data( 'live' ) === 1 ) )
+						$( '#cn_app_blocking .cn-not-live' ).text( draftBlocking ? cnArgs.draftBlockingOn : cnArgs.draftBlockingOff ).show();
+				}
+			} );
+
+			pendingNotice.on( 'click', '.cn-publish-all', function() {
+				if ( ! confirm( cnArgs.publishAllConfirm ) )
+					return;
+
+				var button = $( this );
+				var label = button.text();
+				var finish = function( type, message ) {
+					pendingNotice.nextAll( '.cn-publish-result' ).remove();
+					$( '<div class="notice inline cn-publish-result" role="status"></div>' ).addClass( 'notice-' + type ).append( $( '<p></p>' ).text( message ) ).insertAfter( pendingNotice );
+				};
+
+				button.prop( 'disabled', true ).text( cnArgs.publishing );
+
+				adminRequest( { action: 'cn_react_publish_all', nonce: cnArgs.noncePending } ).done( function( response ) {
+					if ( response && response.success ) {
+						pendingNotice.hide();
+						$( '#cn_app_blocking .cn-not-live, [id^="setting-error-cn_autoblocking_"]' ).hide();
+						finish( 'success', response.data.synced === false ? cnArgs.publishedNotSynced : cnArgs.published );
+
+						if ( response.data.synced === false )
+							pullLive();
+					} else if ( response && response.data && response.data.error )
+						finish( response.data.unconfirmed ? 'warning' : 'error', response.data.error );
+					else
+						finish( 'warning', cnArgs.publishUnconfirmed );
+				} ).fail( function( jqXHR ) {
+					// a refusal has its own text; no reply may hide a finished publish
+					var error = jqXHR.responseJSON && jqXHR.responseJSON.data && jqXHR.responseJSON.data.error;
+
+					finish( error ? 'error' : 'warning', error || cnArgs.publishUnconfirmed );
+				} ).always( function() {
+					button.prop( 'disabled', false ).text( label );
+				} );
+			} );
+		}
+
 		// sync configuration button
 		$( document ).on( 'click', '.cn-sync-config-btn', function( e ) {
 			e.preventDefault();

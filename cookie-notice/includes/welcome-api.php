@@ -52,6 +52,14 @@ class Cookie_Notice_Welcome_API {
 	 */
 	const COMPANY_COUNTRY = 'cookie_notice_company_country';
 
+	/** Seconds the read of the app's waiting changes may take: the admin page and the laws save wait on it. */
+	const PENDING_TIMEOUT = 15;
+
+	/**
+	 * The languages the admin offers next to English (ISO 639-1).
+	 */
+	const BANNER_LANGUAGES = [ 'fr', 'es', 'de', 'it', 'el', 'nl', 'pt', 'pl', 'sv' ];
+
 	/**
 	 * Constructor.
 	 *
@@ -81,12 +89,17 @@ class Cookie_Notice_Welcome_API {
 		add_action( 'admin_init', [ $this, 'retry_base_posture_push' ] );
 		// ── End base posture push registration
 
+		// Both interfaces show what waits in the draft and can publish it (js/admin.js, React).
+		add_action( 'wp_ajax_cn_react_pending', [ $this, 'react_pending' ] );
+		add_action( 'wp_ajax_cn_react_publish_all', [ $this, 'react_publish_all' ] );
+
 		// React write hooks — only register when ui_mode is "react" (#2267), read from the
 		// row the page renders from (Settings::rendered_ui_mode()).
 		if ( Cookie_Notice()->settings->rendered_ui_mode() === 'react' ) {
 			add_action( 'wp_ajax_cn_react_update_design', [ $this, 'react_update_design' ] );
 			add_action( 'wp_ajax_cn_react_save_banner_style', [ $this, 'react_save_banner_style' ] );
 			add_action( 'wp_ajax_cn_react_apply_languages', [ $this, 'react_apply_languages' ] );
+			add_action( 'wp_ajax_cn_react_save_autoblocking', [ $this, 'react_save_autoblocking' ] );
 			add_action( 'wp_ajax_cn_react_company_country', [ $this, 'react_company_country' ] );
 			add_action( 'wp_ajax_cn_react_save_company_country', [ $this, 'react_save_company_country' ] );
 			add_action( 'wp_ajax_cn_react_license_slots', [ $this, 'react_license_slots' ] );
@@ -862,7 +875,9 @@ class Cookie_Notice_Welcome_API {
 					if ( $response->status === 200 ) {
 						// Success: the App ID just stored (public, in every page's widget
 						// script), for React's payment step. Never app_key or any secret.
-						$response = (object) [ 'app_id' => (string) $credentials['app_id'] ];
+						// app_created: this request created that app, so its laws are the platform's
+						// default and React's setup also ticks the site language's.
+						$response = (object) [ 'app_id' => (string) $credentials['app_id'], 'app_created' => $created_app_id !== '' ];
 						$status_data['status'] = 'active';
 						$status_data['activation_datetime'] = time();
 
@@ -1034,7 +1049,9 @@ class Cookie_Notice_Welcome_API {
 				// A connected app's laws as the Admin Portal has them NOW, read before anything
 				// below writes: the save applies only the laws the owner changed on this page over
 				// them (cn_laws), so a law changed in the Admin Portal after the page loaded
-				// survives. Unreadable, or the platform has no such app: an error, and nothing is
+				// survives. They are the draft's laws when Portal changes wait and the save may be
+				// held (cn_hold_when_pending: the React law editors, which show the draft then), else
+				// the published ones. Unreadable, or the platform has no such app: an error, and nothing is
 				// saved, here or on the platform. No portal laws (never published, or a live config
 				// with no regulations): there is none to keep, so the save is the full posted set
 				// and every law on in it is new ($no_portal_laws). $portal_laws null: that, no app,
@@ -1042,12 +1059,20 @@ class Cookie_Notice_Welcome_API {
 				$all_laws       = Cookie_Notice_Law_Table::LAWS;
 				$portal_laws    = null;
 				$no_portal_laws = false;
+				$connected      = ! empty( $app_id ) && $this->get_write_request_type( $app_id ) !== 'devmode';
+				$hold           = $connected && ! empty( $_POST['cn_hold_when_pending'] );
+				$draft          = null; // the waiting draft; null: nothing waits, or not asked
 
-				if ( ! empty( $app_id ) && $this->get_write_request_type( $app_id ) !== 'devmode' ) {
+				if ( $connected ) {
 					$live = $this->published_banner_config( $app_id );
 
-					if ( $live === false ) {
-						$response = [ 'error' => __( 'Couldn\'t reach Hu-manity. Nothing was saved — please try again.', 'cookie-notice' ) ];
+					$draft_reply = null;
+
+					if ( $hold && is_object( $live ) )
+						$draft = $this->pending_draft( $draft_reply );
+
+					if ( $live === false || $draft === false ) {
+						$response = [ 'error' => $this->app_key_was_refused( $draft_reply ) ? $this->failed_save_message( $draft_reply ) : __( 'Couldn\'t reach Hu-manity. Nothing was saved — please try again.', 'cookie-notice' ) ];
 						break;
 					}
 
@@ -1056,12 +1081,14 @@ class Cookie_Notice_Welcome_API {
 						break;
 					}
 
-					if ( is_object( $live ) && isset( $live->regulations ) ) {
-						$live_laws   = (array) $live->regulations;
+					$base = $draft ? $draft->BannerConfigJSON : $live;
+
+					if ( is_object( $base ) && isset( $base->regulations ) ) {
+						$base_laws   = (array) $base->regulations;
 						$portal_laws = [];
 
 						foreach ( $all_laws as $law )
-							$portal_laws[ $law ] = ! empty( $live_laws[ $law ] );
+							$portal_laws[ $law ] = ! empty( $base_laws[ $law ] );
 					} else
 						$no_portal_laws = true;
 				}
@@ -1093,10 +1120,11 @@ class Cookie_Notice_Welcome_API {
 
 				$options = [];
 
-				// The laws stored before this save and their scope, read by cn_laws below: a
-				// failed write puts them back (see the error return after the PATCH).
-				$prior_laws = null;
-				$law_scope  = false;
+				// Set by cn_laws below, stored after the loop: the laws and their row's scope, and the
+				// general options newly ticked laws set.
+				$saved_law_keys = [];
+				$law_scope      = false;
+				$wp_options     = [];
 
 				// loop through potential config form fields
 				foreach ( $fields as $field ) {
@@ -1199,6 +1227,10 @@ class Cookie_Notice_Welcome_API {
 							// answer, and the bootstrap read the same wrong row back, so
 							// a save looked like it worked.
 							//
+							// The WP Consent API reads this row on the site, so for a connected
+							// app it is written only once the platform has the save live (below
+							// the PATCH), never for a save that is held or failed.
+							//
 							// ── Begin changed laws
 							// Changed: the laws whose posted value differs from cn_laws_baseline, the
 							// laws the server last confirmed to the React editors, or the legacy welcome
@@ -1222,17 +1254,13 @@ class Cookie_Notice_Welcome_API {
 							$merged = $portal_laws === null ? null : array_merge( $portal_laws, $changed );
 							// ── End changed laws
 
-							// The laws stored before this save, from the same row: a failed write
-							// puts them back. DevMode: they decide which laws are newly ticked, as
-							// before.
+							// DevMode: the laws stored before this save decide which are newly ticked.
 							$law_scope      = $cn->is_network_options();
 							$prior_laws     = Cookie_Notice_Store::get( 'cookie_notice_app_regulations', [], $law_scope );
 							$saved_law_keys = $merged === null ? array_keys( $new_options ) : array_keys( array_filter( $merged ) );
 
-							if ( $law_scope )
-								update_site_option( 'cookie_notice_app_regulations', $saved_law_keys );
-							else
-								update_option( 'cookie_notice_app_regulations', $saved_law_keys );
+							if ( ! $connected )
+								Cookie_Notice_Store::set( 'cookie_notice_app_regulations', $saved_law_keys, $law_scope );
 							// ── End regulations optimistic-write scope ───────────────
 
 							// ── Newly ticked laws ────────────────────────────────────
@@ -1311,8 +1339,6 @@ class Cookie_Notice_Welcome_API {
 							// Only these keys are stored, over a fresh read of the row
 							// (update_general_option_keys()), so nothing else in it is clobbered.
 							if ( $has_opt_in || $has_ccpa_us || $has_pipeda ) {
-								$wp_options = [];
-
 								if ( $has_opt_in ) {
 									// Disable implied consent toggles; enable refuse + revoke + policy link.
 									$wp_options['on_scroll']      = false;
@@ -1332,7 +1358,9 @@ class Cookie_Notice_Welcome_API {
 										$wp_options['refuse_opt'] = true;
 								}
 
-								$cn->update_general_option_keys( $wp_options, $network );
+								// A save that may be held stores them only once it is live (below the PATCH).
+								if ( ! $hold )
+									$cn->update_general_option_keys( $wp_options, $network );
 							}
 							// ── End auto-set compliance settings (#2143) ─────────────────────────
 
@@ -1427,20 +1455,20 @@ class Cookie_Notice_Welcome_API {
 				$quick_options = $options;
 				$quick_options['config']['regulations'] = $full_regs;
 
-				// set options
-				if ( $network )
-					set_site_transient( 'cookie_notice_app_quick_config', $quick_options, DAY_IN_SECONDS );
-				else
-					set_transient( 'cookie_notice_app_quick_config', $quick_options, DAY_IN_SECONDS );
+				// A save that may be held stores nothing before its reply (below the PATCH).
+				if ( ! $hold )
+					Cookie_Notice_Store::set_transient( 'cookie_notice_app_quick_config', $quick_options, DAY_IN_SECONDS, $network );
+
+				// The draft waits and the owner changed nothing: nothing to send, and the editor's
+				// laws are the draft's, not what the site has.
+				$held = $draft && ! $options;
 
 				// For connected apps: PATCH the Designer API immediately (#1913 — #1917).
 				// The transient is retained for the register/login initial-creation path.
 				// DevMode mock IDs are skipped — get_write_request_type() returns 'devmode'.
 				// Nothing to send (no law changed, no default, no other field): no PATCH, success.
-				if ( ! empty( $app_id ) && $options ) {
-					$write_type = $this->get_write_request_type( $app_id );
-
-					if ( $write_type !== 'devmode' ) {
+				if ( $connected ) {
+					if ( $options ) {
 						// Cast option arrays to stdClass objects for JSON encoding.
 						$to_params = function ( array $opts ) use ( $app_id ) {
 							$params = [ 'AppID' => $app_id ];
@@ -1451,7 +1479,7 @@ class Cookie_Notice_Welcome_API {
 							return $params;
 						};
 
-						$patch_result = $this->request( 'patch_by_app', $to_params( $options ) );
+						$patch_result = $this->request( 'patch_by_app', $to_params( $options ) + [ 'HoldWhenPending' => $hold ] );
 
 						// Design record not yet created — fall back to quick_config to seed it, with
 						// the full law set (never the changed-only subset: it creates the design).
@@ -1475,23 +1503,43 @@ class Cookie_Notice_Welcome_API {
 							$api_error = 'status ' . (int) $patch_result->status;
 						}
 
-						if ( ! empty( $api_error ) ) {
-							// The laws stored before this save come back, at the same scope: the
-							// banner still has them, and the next save must see the same laws as
-							// newly ticked so their defaults are applied then.
-							if ( $prior_laws !== null )
-								Cookie_Notice_Store::set( 'cookie_notice_app_regulations', $prior_laws, $law_scope );
+						// Not the platform's reply (not JSON, or a gateway's own): whether it is live or
+						// held is unknown, so a save that may be held stores nothing.
+						if ( $hold && ( ! is_object( $patch_result ) || ! isset( $patch_result->status ) ) )
+							$api_error = 'no answer';
 
-							$response = [ 'error' => __( 'Your laws could not be applied to your live site. Please try again or visit the portal.', 'cookie-notice' ), 'apiSync' => false ];
+						if ( ! empty( $api_error ) ) {
+							// The laws row is untouched: the banner still has those laws, and the next
+							// save must see the same laws as newly ticked so their defaults are applied.
+							$response = [ 'error' => ( $hold ? $this->failed_save_message( $patch_result ) : '' ) ?: __( 'Your laws could not be applied to your live site. Please try again or visit the portal.', 'cookie-notice' ), 'apiSync' => false ];
 							break;
 						}
 
-						// Pull confirmed state from portal — portal is SoT.
-						// Updates cookie_notice_app_blocking, cookie_notice_app_regulations,
-						// cookie_notice_app_design, cookie_notice_status.
-						// Do NOT assign return value to $response (the success reply is below).
-						$this->get_app_config( $app_id, true, true );
+						$held = $this->save_was_held( $patch_result );
 					}
+
+					// Held: in the draft only. Nothing a visitor gets changes, so nothing is stored
+					// and nothing pulled; the editors show the draft's laws.
+					if ( $held ) {
+						$response = [ 'held' => true, 'laws' => $saved_law_keys ];
+						break;
+					}
+
+					Cookie_Notice_Store::set( 'cookie_notice_app_regulations', $saved_law_keys, $law_scope );
+
+					if ( $hold ) {
+						Cookie_Notice_Store::set_transient( 'cookie_notice_app_quick_config', $quick_options, DAY_IN_SECONDS, $network );
+
+						if ( $wp_options )
+							$cn->update_general_option_keys( $wp_options, $network );
+					}
+
+					// Pull confirmed state from portal — portal is SoT.
+					// Updates cookie_notice_app_blocking, cookie_notice_app_regulations,
+					// cookie_notice_app_design, cookie_notice_status.
+					// Do NOT assign return value to $response (the success reply is below).
+					if ( $options )
+						$this->get_app_config( $app_id, true, true );
 				}
 
 				// Success: the laws the site has now — the row as this save and its pull left it,
@@ -2359,7 +2407,8 @@ class Cookie_Notice_Welcome_API {
 	 *
 	 * Where the old inline tail stopped with `break`, this returns: the value is what api_request()
 	 * sends to the browser, an error object or array on a stop, and on success the
-	 * { subscriptions, fresh_nonce, app_has_subscription, app_id } object.
+	 * { subscriptions, fresh_nonce, app_has_subscription, app_id, app_created } object ( app_created:
+	 * true only when this request created the app ).
 	 *
 	 * It is also where the owner is asked which app to use, when the account has apps and none is this
 	 * site's ( begin_app_choice() ); 'login_app' comes back here with $pick, the app they chose.
@@ -2860,6 +2909,10 @@ class Cookie_Notice_Welcome_API {
 		// it); never add app_key or any other secret here.
 		$response->app_id = (string) $credentials['app_id'];
 
+		// Whether THIS sign-in created that app: its laws are then the platform's default, and
+		// React's setup also ticks the site language's.
+		$response->app_created = $created_app_id !== '';
+
 		return $response;
 	}
 
@@ -3232,7 +3285,7 @@ class Cookie_Notice_Welcome_API {
 			// reads
 			'get_config', 'get_analytics', 'get_cookie_consent_logs', 'get_privacy_consent_logs',
 			'list_apps', 'get_token', 'get_customer', 'get_subscriptions',
-			'get_company_country', 'get_countries', 'get_license_slots',
+			'get_company_country', 'get_countries', 'get_license_slots', 'get_pending',
 			// bring a NEW app or session into existence rather than mutating a shared one
 			'register', 'login', 'app_create',
 			// the second step of a sign-in: no Bearer, no app, no change to anything shared
@@ -3482,8 +3535,13 @@ class Cookie_Notice_Welcome_API {
 			// So: send only keys this plugin owns, and do not assume a write here publishes
 			// anything else. Whatever else sits in the customer's draft stays there.
 			// Used by react_update_design(), react_apply_languages(),
-			// react_save_banner_style() and the configure (laws/wizard) flow — replaces
-			// quick_config for existing apps.
+			// react_save_banner_style(), react_save_autoblocking() and the configure
+			// (laws/wizard) flow — replaces quick_config for existing apps.
+			//
+			// HoldWhenPending: an owner save from the React admin. The platform then keeps the
+			// save in the draft, live untouched, when Portal changes already wait there, and says
+			// so (save_was_held()). A param, not $args_override: that array replaces the headers,
+			// credentials included. Automatic retries never send it.
 			case 'patch_by_app':
 				$patch_app_id = isset( $params['AppID'] ) ? $params['AppID'] : '';
 				unset( $params['AppID'] );  // AppID goes in URL, not body.
@@ -3519,6 +3577,29 @@ class Cookie_Notice_Welcome_API {
 						'Content-Type'   => 'application/json; charset=utf-8',
 					]
 				);
+
+				if ( ! empty( $params['HoldWhenPending'] ) )
+					$api_args['headers']['Cn-Hold-When-Pending'] = '1';
+
+				unset( $params['HoldWhenPending'] );	// header, not body.
+				break;
+
+			// The connected app's draft: do changes wait in it (GET), and publish all of it (POST).
+			// Same credentials as patch_by_app. The read is safe for a shared app; the publish is
+			// not, so it stays off the safe list.
+			case 'get_pending':
+			case 'publish_by_app':
+				$cred_id  = isset( $cn->options['general']['app_id'] ) ? (string) $cn->options['general']['app_id'] : '';
+				$cred_key = isset( $cn->options['general']['app_key'] ) ? (string) $cn->options['general']['app_key'] : '';
+
+				if ( $cred_id === '' || $cred_key === '' )
+					return [ 'error' => __( 'Connect this site to Cookie Compliance first.', 'cookie-notice' ) ];
+
+				$api_url = $cn->get_url( 'designer_api', '/api/designer/user-design/by-app/' . rawurlencode( $cred_id ) . ( $request === 'get_pending' ? '/pending' : '/publish' ) );
+				$api_args['method'] = $request === 'get_pending' ? 'GET' : 'POST';
+				$api_args['headers']['app-id'] = $cred_id;
+				$api_args['headers']['app-secret-key'] = $cred_key;
+				$params = [];
 				break;
 
 			case 'notify_app':
@@ -4351,6 +4432,13 @@ class Cookie_Notice_Welcome_API {
 	 */
 	public $syncing_base_posture = false;
 
+	/**
+	 * App ID => the Autoblocking value this request already settled with the platform.
+	 *
+	 * @var array
+	 */
+	private $settled_posture = [];
+
 	// ── Begin base posture push (plugin → Designer API)
 
 	/**
@@ -4593,6 +4681,10 @@ class Cookie_Notice_Welcome_API {
 		$app_id  = isset( $value['app_id'] )  ? (string) $value['app_id']  : '';
 		$app_key = isset( $value['app_key'] ) ? (string) $value['app_key'] : '';
 
+		// Already sent, and answered (save_classic_autoblocking()).
+		if ( isset( $this->settled_posture[ $app_id ] ) && $this->settled_posture[ $app_id ] === ! empty( $value['app_blocking'] ) )
+			return;
+
 		// Authority is resolved from the hook's scope and then from the app itself —
 		// never from a branch inside the request.
 		if ( ! $this->may_push_base_posture( $network, $app_id ) )
@@ -4804,6 +4896,22 @@ class Cookie_Notice_Welcome_API {
 	}
 
 	/**
+	 * Drop this app's outstanding posture change, in both scopes: a newer choice reached the
+	 * platform (send_autoblocking(), react_publish_all()), and the retry would undo it.
+	 *
+	 * @param string $app_id
+	 * @return void
+	 */
+	private function forget_posture_push( $app_id ) {
+		foreach ( is_multisite() ? [ false, true ] : [ false ] as $network ) {
+			$record = $this->posture_push_pending( $network );
+
+			if ( $record && (string) $record['app_id'] === (string) $app_id )
+				$this->set_posture_push_pending( $network, null );
+		}
+	}
+
+	/**
 	 * Whether THIS app has a posture change that has not reached the API.
 	 *
 	 * Asked of the app rather than of a scope, because the two do not line up: the push's
@@ -4988,6 +5096,159 @@ class Cookie_Notice_Welcome_API {
 		$config = isset( $response->data->BannerConfigJSON ) ? $response->data->BannerConfigJSON : null;
 
 		return is_object( $config ) ? $config : new stdClass();
+	}
+
+	/**
+	 * The app's draft while changes wait in it, unpublished: read from the platform every time,
+	 * never stored (it goes stale after a publish or a discard in the Admin Portal).
+	 *
+	 * @param mixed $response Set to the platform's reply, for a caller that says why.
+	 * @return object|null|false { BannerConfigJSON, UserDesignJSON, UserTextJSON }; null: nothing
+	 *                           waits, or a platform from before this route ({ error: 'Not
+	 *                           found' }), which cannot hold a save; false: no answer to judge by.
+	 */
+	private function pending_draft( &$response = null ) {
+		$response = $this->request( 'get_pending', [], [ 'timeout' => self::PENDING_TIMEOUT ] );
+
+		if ( ! is_object( $response ) )
+			return false;
+
+		if ( isset( $response->error ) && $response->error === 'Not found' )
+			return null;
+
+		if ( ! isset( $response->data->Pending ) || ! is_bool( $response->data->Pending ) )
+			return false;
+
+		if ( ! $response->data->Pending )
+			return null;
+
+		return isset( $response->data->Draft->BannerConfigJSON ) && is_object( $response->data->Draft->BannerConfigJSON ) ? $response->data->Draft : false;
+	}
+
+	/**
+	 * Did the platform keep this by-app save in the draft, because Portal changes wait there?
+	 * Only an explicit false: an older platform sends no `Published`, and its save is live.
+	 *
+	 * @param mixed $result The by-app PATCH reply.
+	 * @return bool
+	 */
+	private function save_was_held( $result ) {
+		return is_object( $result ) && isset( $result->data->Published ) && $result->data->Published === false;
+	}
+
+	/**
+	 * Did the platform answer, and refuse this write? Anything else that is not a success is not
+	 * confirmed, because the write may have landed: request()'s arrays (no answer in time, a proxy's
+	 * HTML page), a body that is not JSON, or JSON that is not the platform's (a gateway's own
+	 * { message }).
+	 *
+	 * @param mixed $result What request() returned.
+	 * @return bool
+	 */
+	private function write_was_refused( $result ) {
+		return $this->app_key_was_refused( $result ) || $this->sign_in_was_refused( $result ) || ( is_object( $result ) && ( isset( $result->status ) ? $result->status !== 200 : ( isset( $result->i18n_msg ) || isset( $result->error ) ) ) );
+	}
+
+	/**
+	 * Did the platform refuse this site's App ID and App Secret Key? Its 403 has only a `message`
+	 * (designer-api authenticateApp.ts), so without this it would read as no answer.
+	 *
+	 * @param mixed $result What request() returned.
+	 * @return bool
+	 */
+	private function app_key_was_refused( $result ) {
+		return is_object( $result ) && ! isset( $result->status ) && isset( $result->message ) && is_string( $result->message ) && strpos( $result->message, 'Secret Key' ) !== false;
+	}
+
+	/**
+	 * Did the platform refuse the sign-in (missing, expired or revoked)? Only the quick_config
+	 * fallback needs one. Again only a `message` (designer-api authenticateToken.ts).
+	 *
+	 * @param mixed $result What request() returned.
+	 * @return bool
+	 */
+	private function sign_in_was_refused( $result ) {
+		return is_object( $result ) && ! isset( $result->status ) && isset( $result->message ) && in_array( $result->message, [ 'Token Missing', 'Token was Expired', 'Token Expired', 'Token Revoked' ], true );
+	}
+
+	/**
+	 * What to tell the owner about a by-app save that did not succeed, where the platform's own
+	 * words would mislead: the draft was published or discarded meanwhile, the App ID and key were
+	 * refused, or nothing the platform said came back, so it may have landed (saving again is safe).
+	 *
+	 * @param mixed $result The by-app reply.
+	 * @return string The message to show, or '': the platform refused for another reason.
+	 */
+	private function failed_save_message( $result ) {
+		if ( is_object( $result ) && isset( $result->i18n_msg ) && $result->i18n_msg === 'user_design_version_mismatch' )
+			return __( 'Your banner was updated in the Admin Portal at the same moment. Please save again.', 'cookie-notice' );
+
+		if ( $this->app_key_was_refused( $result ) )
+			return __( 'Hu-manity did not accept this site\'s App ID and App Secret Key. Check them, then try again.', 'cookie-notice' );
+
+		return $this->write_was_refused( $result ) ? '' : __( 'Hu-manity did not answer in time, so this change is not confirmed. Please save again.', 'cookie-notice' );
+	}
+
+	/**
+	 * A banner config's consent signals, as the plugin stores and shows them: the consent mode
+	 * maps (a key only while that mode is on), GPC and DNT. For the published config
+	 * (get_app_config()) and for the draft the React controls show (react_pending()).
+	 *
+	 * @param object $config BannerConfigJSON.
+	 * @return array google_consent_default ([] when off), facebook_consent_default?,
+	 *               microsoft_consent_default?, gpc_support, do_not_track
+	 */
+	private function consent_signals( $config ) {
+		$signals = [ 'google_consent_default' => [] ];
+
+		$gcm = isset( $config->googleConsentMode ) ? (int) $config->googleConsentMode : 0;
+
+		// Is Google consent mode enabled? Free-tier feature, and NOT quota-gated.
+		// Designer API logic.service.ts::downgradeLiveDefaults is explicit that
+		// Google CM, GPC and DNT survive the Free plan; only Facebook and Microsoft
+		// are Pro-only. Consent SIGNALS cost us nothing to serve — storage is the
+		// metered resource — so a site over its visit quota keeps telling Google
+		// what the visitor actually chose rather than silently losing its consent
+		// signalling. The old gate also read the PREVIOUSLY persisted flag, not the
+		// one being computed a few lines above, so it could disagree with itself.
+		if ( $gcm === 1 ) {
+			$signals['google_consent_default']['ad_storage'] = isset( $config->googleConsentMapAdStorage ) ? (int) $config->googleConsentMapAdStorage : 4;
+			$signals['google_consent_default']['analytics_storage'] = isset( $config->googleConsentMapAnalytics ) ? (int) $config->googleConsentMapAnalytics : 3;
+			$signals['google_consent_default']['functionality_storage'] = isset( $config->googleConsentMapFunctionality ) ? (int) $config->googleConsentMapFunctionality : 2;
+			$signals['google_consent_default']['personalization_storage'] = isset( $config->googleConsentMapPersonalization ) ? (int) $config->googleConsentMapPersonalization : 2;
+			$signals['google_consent_default']['security_storage'] = isset( $config->googleConsentMapSecurity ) ? (int) $config->googleConsentMapSecurity : 2;
+			$signals['google_consent_default']['ad_personalization'] = isset( $config->googleConsentMapAdPersonalization ) ? (int) $config->googleConsentMapAdPersonalization : 4;
+			$signals['google_consent_default']['ad_user_data'] = isset( $config->googleConsentMapAdUserData ) ? (int) $config->googleConsentMapAdUserData : 4;
+		}
+
+		$fcm = isset( $config->facebookConsentMode ) ? (int) $config->facebookConsentMode : 0;
+
+		// Is Facebook consent mode enabled? Pro-only — but enforced by the BACKEND,
+		// which is the only party holding the authoritative plan. Designer API
+		// logic.service.ts::downgradeLiveDefaults resets facebookConsentMode to its
+		// default for a Free-plan app before this response is ever built, so $fcm is
+		// already 0 for a free plan. Re-deciding it here off a locally cached
+		// subscription added no enforcement and one failure mode: a Pro app whose
+		// cache still said 'basic' silently lost the feature it had paid for.
+		if ( $fcm === 1 ) {
+			$signals['facebook_consent_default']['consent'] = isset( $config->facebookConsentMapConsent ) ? (int) $config->facebookConsentMapConsent : 4;
+		}
+
+		$mcm = isset( $config->microsoftConsentMode ) ? (int) $config->microsoftConsentMode : 0;
+
+		// Is Microsoft consent mode enabled? Pro-only, enforced by the backend for
+		// the same reason as Facebook above — downgradeLiveDefaults already reset
+		// microsoftConsentMode* for a Free-plan app.
+		if ( $mcm === 1 ) {
+			$signals['microsoft_consent_default']['ad_storage'] = isset( $config->microsoftConsentMapAdStorage ) ? (int) $config->microsoftConsentMapAdStorage : 4;
+			$signals['microsoft_consent_default']['analytics_storage'] = isset( $config->microsoftConsentMapAnalyticsStorage ) ? (int) $config->microsoftConsentMapAnalyticsStorage : 3;
+		}
+
+		// Browser signal modes (cherry-picked for backward compat with Protection tab components).
+		$signals['gpc_support']  = ! empty( $config->gpcSupportMode );
+		$signals['do_not_track'] = ! empty( $config->doNotTrackMode );
+
+		return $signals;
 	}
 
 	/**
@@ -5291,52 +5552,7 @@ class Cookie_Notice_Welcome_API {
 			];
 
 			if ( ! empty( $result_raw['BannerConfigJSON'] ) && is_object( $result_raw['BannerConfigJSON'] ) ) {
-				$gcm = isset( $result_raw['BannerConfigJSON']->googleConsentMode ) ? (int) $result_raw['BannerConfigJSON']->googleConsentMode : 0;
-
-				// Is Google consent mode enabled? Free-tier feature, and NOT quota-gated.
-				// Designer API logic.service.ts::downgradeLiveDefaults is explicit that
-				// Google CM, GPC and DNT survive the Free plan; only Facebook and Microsoft
-				// are Pro-only. Consent SIGNALS cost us nothing to serve — storage is the
-				// metered resource — so a site over its visit quota keeps telling Google
-				// what the visitor actually chose rather than silently losing its consent
-				// signalling. The old gate also read the PREVIOUSLY persisted flag, not the
-				// one being computed a few lines above, so it could disagree with itself.
-				if ( $gcm === 1 ) {
-					$result['google_consent_default']['ad_storage'] = isset( $result_raw['BannerConfigJSON']->googleConsentMapAdStorage ) ? (int) $result_raw['BannerConfigJSON']->googleConsentMapAdStorage : 4;
-					$result['google_consent_default']['analytics_storage'] = isset( $result_raw['BannerConfigJSON']->googleConsentMapAnalytics ) ? (int) $result_raw['BannerConfigJSON']->googleConsentMapAnalytics : 3;
-					$result['google_consent_default']['functionality_storage'] = isset( $result_raw['BannerConfigJSON']->googleConsentMapFunctionality ) ? (int) $result_raw['BannerConfigJSON']->googleConsentMapFunctionality : 2;
-					$result['google_consent_default']['personalization_storage'] = isset( $result_raw['BannerConfigJSON']->googleConsentMapPersonalization ) ? (int) $result_raw['BannerConfigJSON']->googleConsentMapPersonalization : 2;
-					$result['google_consent_default']['security_storage'] = isset( $result_raw['BannerConfigJSON']->googleConsentMapSecurity ) ? (int) $result_raw['BannerConfigJSON']->googleConsentMapSecurity : 2;
-					$result['google_consent_default']['ad_personalization'] = isset( $result_raw['BannerConfigJSON']->googleConsentMapAdPersonalization ) ? (int) $result_raw['BannerConfigJSON']->googleConsentMapAdPersonalization : 4;
-					$result['google_consent_default']['ad_user_data'] = isset( $result_raw['BannerConfigJSON']->googleConsentMapAdUserData ) ? (int) $result_raw['BannerConfigJSON']->googleConsentMapAdUserData : 4;
-				}
-
-				$fcm = isset( $result_raw['BannerConfigJSON']->facebookConsentMode ) ? (int) $result_raw['BannerConfigJSON']->facebookConsentMode : 0;
-
-				// Is Facebook consent mode enabled? Pro-only — but enforced by the BACKEND,
-				// which is the only party holding the authoritative plan. Designer API
-				// logic.service.ts::downgradeLiveDefaults resets facebookConsentMode to its
-				// default for a Free-plan app before this response is ever built, so $fcm is
-				// already 0 for a free plan. Re-deciding it here off a locally cached
-				// subscription added no enforcement and one failure mode: a Pro app whose
-				// cache still said 'basic' silently lost the feature it had paid for.
-				if ( $fcm === 1 ) {
-					$result['facebook_consent_default']['consent'] = isset( $result_raw['BannerConfigJSON']->facebookConsentMapConsent ) ? (int) $result_raw['BannerConfigJSON']->facebookConsentMapConsent : 4;
-				}
-
-				$mcm = isset( $result_raw['BannerConfigJSON']->microsoftConsentMode ) ? (int) $result_raw['BannerConfigJSON']->microsoftConsentMode : 0;
-
-				// Is Microsoft consent mode enabled? Pro-only, enforced by the backend for
-				// the same reason as Facebook above — downgradeLiveDefaults already reset
-				// microsoftConsentMode* for a Free-plan app.
-				if ( $mcm === 1 ) {
-					$result['microsoft_consent_default']['ad_storage'] = isset( $result_raw['BannerConfigJSON']->microsoftConsentMapAdStorage ) ? (int) $result_raw['BannerConfigJSON']->microsoftConsentMapAdStorage : 4;
-					$result['microsoft_consent_default']['analytics_storage'] = isset( $result_raw['BannerConfigJSON']->microsoftConsentMapAnalyticsStorage ) ? (int) $result_raw['BannerConfigJSON']->microsoftConsentMapAnalyticsStorage : 3;
-				}
-
-				// Browser signal modes (cherry-picked for backward compat with Protection tab components).
-				$result['gpc_support']  = ! empty( $result_raw['BannerConfigJSON']->gpcSupportMode );
-				$result['do_not_track'] = ! empty( $result_raw['BannerConfigJSON']->doNotTrackMode );
+				$result = array_merge( $result, $this->consent_signals( $result_raw['BannerConfigJSON'] ) );
 
 				// Raw BannerConfigJSON — full behavioral config from Designer API.
 				// React admin reads all fields directly from this (camelCase, same keys as API).
@@ -5394,6 +5610,18 @@ class Cookie_Notice_Welcome_API {
 					update_site_option( 'cookie_notice_app_regulations', $active_reg_keys );
 				else
 					update_option( 'cookie_notice_app_regulations', $active_reg_keys );
+			}
+
+			// The live banner's extra languages, for the React admin's count (react-admin-ajax.php
+			// get_dashboard()): languages held in the draft go live with a publish, here or in the
+			// Admin Portal, not with a languages save. A reply that does not name them changes nothing.
+			if ( isset( $result_raw['LanguageUserTextJSON'] ) && is_object( $result_raw['LanguageUserTextJSON'] ) ) {
+				$languages = array_values( array_intersect( self::BANNER_LANGUAGES, array_keys( (array) $result_raw['LanguageUserTextJSON'] ) ) );
+
+				if ( $network )
+					update_site_option( 'cookie_notice_app_languages', $languages );
+				else
+					update_option( 'cookie_notice_app_languages', $languages, false );
 			}
 
 			// ── Begin base posture sync (BannerConfigJSON.blocking → app_blocking)
@@ -5714,8 +5942,9 @@ class Cookie_Notice_Welcome_API {
 		// ── End engine guard ─────────────────────────────────────────────────────
 
 		$result = $this->request( 'patch_by_app', [
-			'AppID'  => $app_id,
-			'config' => (object) [ 'bannerStyle' => $style ],
+			'AppID'           => $app_id,
+			'HoldWhenPending' => true,
+			'config'          => (object) [ 'bannerStyle' => $style ],
 		] );
 
 		// No design record: answered HTTP 200 with { status: 400, i18n_msg } — see above for why
@@ -5735,8 +5964,12 @@ class Cookie_Notice_Welcome_API {
 			elseif ( is_object( $result ) && ! empty( $result->i18n_msg ) && is_string( $result->i18n_msg ) )
 				$error = 'API error: ' . $result->i18n_msg;
 
-			wp_send_json_error( [ 'error' => $error ] );
+			wp_send_json_error( [ 'error' => $this->failed_save_message( $result ) ?: $error ] );
 		}
+
+		// Held in the draft: the site keeps its style, so nothing is pulled.
+		if ( $this->save_was_held( $result ) )
+			wp_send_json_success( [ 'status' => 200, 'held' => true, 'style' => $style, 'banner' => $cn->get_banner_summary() ] );
 
 		// Pull confirmed state from the portal (forced), as react_update_design().
 		$this->get_app_config( $app_id, true, true );
@@ -6130,6 +6363,257 @@ class Cookie_Notice_Welcome_API {
 	}
 
 	/**
+	 * The gates of the React actions on the connected app's draft and live banner, in the write
+	 * routes' order: nonce and capability, a network-managed site, the Network Admin without
+	 * shared settings, a connection, an app other sites serve.
+	 *
+	 * @return string The connected App ID. Dies on failure.
+	 */
+	private function verify_react_app_request() {
+		$this->verify_react_request();
+		Cookie_Notice()->settings->verify_not_network_managed();
+
+		$cn     = Cookie_Notice();
+		$app_id = $cn->options['general']['app_id'];
+
+		if ( $cn->is_network_admin() && ! $cn->is_network_options() )
+			wp_send_json_error( [ 'error' => __( 'Shared settings are off. Each site uses its own settings — manage them from each site\'s dashboard.', 'cookie-notice' ) ] );
+
+		if ( empty( $app_id ) || empty( $cn->options['general']['app_key'] ) )
+			wp_send_json_error( [ 'error' => __( 'Connect this site to Cookie Compliance first.', 'cookie-notice' ) ] );
+
+		if ( $cn->is_network_shared_app( $app_id ) && ! $cn->can_write_at_scope( true ) )
+			wp_send_json_error( [ 'error' => $cn->network_scope_denied_message() ], 403 );
+
+		return $app_id;
+	}
+
+	/**
+	 * AJAX: do unpublished changes wait in the app's draft, and the values the React controls
+	 * show, send and compare against while they do. Read only; nothing is stored. An error means
+	 * the platform gave no answer: React keeps the last one.
+	 *
+	 * Replies { pending: false } or { pending: true, draft: { laws, autoblocking, style, blocking,
+	 * config, dontSellUrl } }: `blocking` and `config` as cn_react_config names them.
+	 *
+	 * @return void
+	 */
+	public function react_pending() {
+		$app_id = $this->verify_react_app_request();
+		$draft  = $this->get_write_request_type( $app_id ) === 'devmode' ? null : $this->pending_draft();
+
+		if ( $draft === false )
+			wp_send_json_error( [ 'error' => __( 'Couldn\'t reach Hu-manity. Please try again.', 'cookie-notice' ) ] );
+
+		if ( $draft === null )
+			wp_send_json_success( [ 'pending' => false ] );
+
+		$config = $draft->BannerConfigJSON;
+		$laws   = isset( $config->regulations ) ? array_filter( (array) $config->regulations ) : [];
+
+		wp_send_json_success( [
+			'pending' => true,
+			'draft'   => [
+				'laws'         => array_values( array_intersect( Cookie_Notice_Law_Table::LAWS, array_keys( $laws ) ) ),
+				// null: the draft has none, so the switch shows the site's own.
+				'autoblocking' => isset( $config->blocking ) && is_bool( $config->blocking ) ? $config->blocking : null,
+				'style'        => isset( $config->bannerStyle ) && $config->bannerStyle === 'compact' ? 'compact' : 'standard',
+				'blocking'     => $this->consent_signals( $config ),
+				'config'       => [ 'gpcBannerMode' => isset( $config->gpcBannerMode ) ? sanitize_key( $config->gpcBannerMode ) : '' ],
+				'dontSellUrl'  => isset( $draft->UserTextJSON->dontSellUrl ) && is_string( $draft->UserTextJSON->dontSellUrl ) ? sanitize_text_field( $draft->UserTextJSON->dontSellUrl ) : '',
+			],
+		] );
+	}
+
+	/**
+	 * AJAX: publish everything that waits in the draft, Portal changes included, as the Admin
+	 * Portal's Publish. Then the pull, so the site serves it.
+	 *
+	 * Replies { synced }: false when it is live but the pull did not bring it in. The cached posture
+	 * is staled first: until a pull lands, the banner takes its rules from the live config and not from
+	 * the old copy, and the blank stamp makes the next page load pull again (App.jsx). No answer, or not the platform's: { error,
+	 * unconfirmed }, after a pull, since it may have gone live.
+	 *
+	 * @return void
+	 */
+	public function react_publish_all() {
+		$app_id = $this->verify_react_app_request();
+		$cn     = Cookie_Notice();
+
+		if ( $this->get_write_request_type( $app_id ) === 'devmode' )
+			wp_send_json_success( [ 'status' => 200, 'synced' => true, 'dev_mode' => true, 'banner' => $cn->get_banner_summary() ] );
+
+		$result = $this->request( 'publish_by_app', [ 'AppID' => $app_id ] );
+
+		if ( $this->write_was_refused( $result ) )
+			wp_send_json_error( [ 'error' => $this->failed_save_message( $result ) ?: __( 'Your changes could not be published. Please try again, or publish them in the Admin Portal.', 'cookie-notice' ) ] );
+
+		if ( ! is_object( $result ) || ! isset( $result->status ) ) {
+			$this->get_app_config( $app_id, true, true );
+
+			wp_send_json_error( [ 'error' => __( 'Hu-manity did not answer in time, so publishing is not confirmed. Reload the page in a moment to see what is live.', 'cookie-notice' ), 'unconfirmed' => true ] );
+		}
+
+		$network = $cn->is_network_admin();
+
+		$this->forget_posture_push( $app_id );
+		$this->stale_cached_posture( $network );
+		$this->get_app_config( $app_id, true, true );
+
+		$blocking = Cookie_Notice_Store::get( 'cookie_notice_app_blocking', [], $network );
+
+		wp_send_json_success( [ 'status' => 200, 'synced' => ! empty( $blocking['lastUpdated'] ), 'banner' => $cn->get_banner_summary() ] );
+	}
+
+	/**
+	 * AJAX: the Autoblocking switch of a connected site.
+	 *
+	 * POST fields: app_blocking (1|0)
+	 *
+	 * Sent first, stored after: this switch decides what runs before a visitor chooses, so the
+	 * site keeps its value until the platform says where the save went. The clicked value is always
+	 * sent, never compared with the local row, which can lag the platform.
+	 *
+	 *   live         stored here (without the shutdown push: the platform has it), then the pull.
+	 *   held         Portal changes wait, so it went into the draft: nothing stored here.
+	 *   no design    nothing to hold: stored here, as without a connection.
+	 *   refused      nothing stored, no retry record, an error shown.
+	 *   no answer    it may have landed: { error, unconfirmed }, after a pull that stores the live
+	 *                value if it can be read.
+	 *
+	 * Any save the platform took also drops an older push still waiting to be retried, which
+	 * would turn this choice around later.
+	 *
+	 * @return void
+	 */
+	public function react_save_autoblocking() {
+		$app_id = $this->verify_react_app_request();
+		$cn     = Cookie_Notice();
+		$posted = isset( $_POST['app_blocking'] ) && is_string( $_POST['app_blocking'] ) ? $_POST['app_blocking'] : '';
+
+		if ( ! in_array( $posted, [ '0', '1' ], true ) )
+			wp_send_json_error( [ 'error' => __( 'Choose on or off for Autoblocking.', 'cookie-notice' ) ] );
+
+		$on        = $posted === '1';
+		$dev       = $this->get_write_request_type( $app_id ) === 'devmode';
+		$no_design = false;
+
+		if ( ! $dev ) {
+			$sent      = $this->send_autoblocking( $app_id, $cn->options['general']['app_key'], $on );
+			$no_design = $sent['state'] === 'no_design';
+
+			if ( $sent['state'] === 'refused' )
+				wp_send_json_error( [ 'error' => $sent['error'] ] );
+
+			if ( $sent['state'] === 'unconfirmed' ) {
+				$this->get_app_config( $app_id, true, true );
+
+				wp_send_json_error( [ 'error' => $sent['error'], 'unconfirmed' => true ] );
+			}
+
+			if ( $sent['state'] === 'held' )
+				wp_send_json_success( [ 'status' => 200, 'held' => true, 'banner' => $cn->get_banner_summary() ] );
+		}
+
+		$syncing                    = $this->syncing_base_posture;
+		$this->syncing_base_posture = true;
+
+		try {
+			$cn->settings->store_option_keys( [ 'app_blocking' => $on ], $cn->is_network_admin() );
+		} finally {
+			$this->syncing_base_posture = $syncing;
+		}
+
+		if ( ! $dev && ! $no_design )
+			$this->get_app_config( $app_id, true, true );
+
+		// app_blocking: as stored now, which the pull may have settled.
+		wp_send_json_success( [ 'status' => 200, 'app_blocking' => (bool) $cn->options['general']['app_blocking'], 'banner' => $cn->get_banner_summary() ] );
+	}
+
+	/**
+	 * Send the Autoblocking switch of a connected site, held with the Portal changes that wait.
+	 * Stores no setting; any save the platform took drops an older push still waiting to be retried.
+	 *
+	 * @param string $app_id
+	 * @param string $app_key
+	 * @param bool   $on
+	 * @return array { state: 'live'|'held'|'no_design'|'refused'|'unconfirmed', error: string }
+	 */
+	private function send_autoblocking( $app_id, $app_key, $on ) {
+		$result = $this->request(
+			'patch_by_app',
+			[
+				'AppID'           => $app_id,
+				'AppSecretKey'    => $app_key,
+				'HoldWhenPending' => true,
+				'config'          => (object) [ 'blocking' => $on ],
+			],
+			[ 'timeout' => self::POSTURE_PUSH_TIMEOUT ]
+		);
+
+		$state = 'live';
+
+		if ( is_object( $result ) && isset( $result->i18n_msg ) && $result->i18n_msg === 'user_design_update_id_not_found' )
+			$state = 'no_design';
+		elseif ( $this->write_was_refused( $result ) )
+			return [ 'state' => 'refused', 'error' => $this->failed_save_message( $result ) ?: __( 'Couldn\'t confirm the change with Hu-manity. Autoblocking stays as it was. Please try again.', 'cookie-notice' ) ];
+		elseif ( ! is_object( $result ) || ! isset( $result->status ) )
+			return [ 'state' => 'unconfirmed', 'error' => __( 'Hu-manity did not answer in time, so this change is not confirmed. Reload the page in a moment to see the saved setting.', 'cookie-notice' ) ];
+		elseif ( $this->save_was_held( $result ) )
+			$state = 'held';
+
+		$this->forget_posture_push( $app_id );
+
+		return [ 'state' => $state, 'error' => '' ];
+	}
+
+	/**
+	 * The Autoblocking checkbox of the classic settings form, on a connected site: sent first, and
+	 * stored only as far as it is live, as react_save_autoblocking(). Called while the form's row is
+	 * being built (Settings::validate_options()), so it returns the value to store.
+	 *
+	 * $shown is what the form showed. Not changed on the form: nothing is sent, and the stored value
+	 * stands, so a page opened before a change made elsewhere does not turn that change around.
+	 *
+	 * @param string $app_id  The connected app, as the form posts it.
+	 * @param string $app_key
+	 * @param bool   $on
+	 * @param bool   $shown
+	 * @param bool   $stored
+	 * @param bool   $network Is it the network row?
+	 * @return array|null { value: bool to store, state, error, on: bool as ticked }; null: not this
+	 *                    method's case (no connection, a mock app, a caller who may not change this app,
+	 *                    a network whose sites keep their own settings, where no screen shows what
+	 *                    waits): stored as posted.
+	 */
+	public function save_classic_autoblocking( $app_id, $app_key, $on, $shown, $stored, $network ) {
+		if ( $on === $shown )
+			return [ 'value' => $stored, 'state' => 'unchanged', 'error' => '', 'on' => $on ];
+
+		if ( $app_id === '' || $app_key === '' || $this->get_write_request_type( $app_id ) === 'devmode' || ( $network && empty( $_POST['cookie_notice_options']['global_override'] ) ) || ! $this->may_push_base_posture( $network, $app_id ) )
+			return null;
+
+		$sent  = $this->send_autoblocking( $app_id, $app_key, $on );
+		$value = $stored;
+
+		if ( $sent['state'] === 'live' || $sent['state'] === 'no_design' )
+			$value = $on;
+		elseif ( $sent['state'] === 'unconfirmed' ) {
+			// It may have landed: what is live now decides, when it can be read.
+			$live = $this->published_banner_config( $app_id );
+
+			if ( is_object( $live ) && isset( $live->blocking ) && is_bool( $live->blocking ) )
+				$value = $live->blocking;
+		}
+
+		// The platform has this value, so storing it must not send it again (stage_base_posture()).
+		$this->settled_posture[ $app_id ] = $value;
+
+		return [ 'value' => $value, 'on' => $on ] + $sent;
+	}
+
+	/**
 	 * @return void Dies on failure.
 	 */
 	private function verify_react_request() {
@@ -6380,7 +6864,7 @@ class Cookie_Notice_Welcome_API {
 			return;
 		}
 
-		$result = $this->request( $write_type, $params );
+		$result = $this->request( $write_type, $params + [ 'HoldWhenPending' => true ] );
 
 		// debug: the API's status for consent mode debugging, never the body
 		if ( $cn->options['general']['debug_mode'] ) {
@@ -6397,6 +6881,13 @@ class Cookie_Notice_Welcome_API {
 		}
 
 		if ( is_object( $result ) && isset( $result->status ) && $result->status === 200 ) {
+			// Held in the draft: nothing a visitor gets changed, so nothing is recorded or pulled.
+			// The privacy policy link stays unrecorded, so a later Settings save sends it again.
+			if ( $this->save_was_held( $result ) ) {
+				wp_send_json_success( [ 'status' => 200, 'held' => true, 'banner' => $cn->get_banner_summary() ] + $this->pulled_privacy_policy_url_reply( $sync_policy ) );
+				return;
+			}
+
 			// Pull confirmed state from portal — makes portal unambiguous SoT.
 			// Updates cookie_notice_app_blocking (GCM/GPC signal maps),
 			// fires cn_configuration_updated → clears page caches.
@@ -6425,7 +6916,7 @@ class Cookie_Notice_Welcome_API {
 			elseif ( $result === null )
 				$error = 'No response from API — check connection.';
 
-			wp_send_json_error( [ 'error' => $error, 'apiSync' => false ] );
+			wp_send_json_error( [ 'error' => $this->failed_save_message( $result ) ?: $error, 'apiSync' => false ] );
 		}
 	}
 
@@ -6546,13 +7037,12 @@ class Cookie_Notice_Welcome_API {
 		$languages_raw = isset( $_POST['languages'] ) && is_array( $_POST['languages'] ) ? $_POST['languages'] : [];
 
 		// Sanitize and validate language codes (2-letter ISO 639-1)
-		$allowed_languages = [ 'fr', 'es', 'de', 'it', 'el', 'nl', 'pt', 'pl', 'sv' ];
 		$languages = [];
 
 		foreach ( $languages_raw as $lang ) {
 			$lang = sanitize_key( $lang );
 
-			if ( in_array( $lang, $allowed_languages, true ) )
+			if ( in_array( $lang, self::BANNER_LANGUAGES, true ) )
 				$languages[] = $lang;
 		}
 
@@ -6582,7 +7072,7 @@ class Cookie_Notice_Welcome_API {
 			return;
 		}
 
-		$result = $this->request( $write_type, $params );
+		$result = $this->request( $write_type, $params + [ 'HoldWhenPending' => true ] );
 
 		// Design record not yet created — fall back to quick_config to seed it.
 		// The API returns { i18n_msg: 'user_design_update_id_not_found', status: 400 } (HTTP 200)
@@ -6601,6 +7091,12 @@ class Cookie_Notice_Welcome_API {
 		}
 
 		if ( is_object( $result ) && isset( $result->status ) && $result->status === 200 ) {
+			// Held in the draft: visitors do not get these languages yet, so none is stored.
+			if ( $this->save_was_held( $result ) ) {
+				wp_send_json_success( [ 'status' => 200, 'held' => true, 'languages' => $languages ] );
+				return;
+			}
+
 			// Persist applied languages locally so the dashboard can reflect the real count.
 			$network = is_multisite() && $cn->is_plugin_network_active() && $cn->network_options['general']['global_override'];
 
@@ -6626,7 +7122,7 @@ class Cookie_Notice_Welcome_API {
 			elseif ( is_object( $result ) && ! empty( $result->message ) )
 				$error = $result->message;
 
-			wp_send_json_error( [ 'error' => $error, 'apiSync' => false ] );
+			wp_send_json_error( [ 'error' => $this->failed_save_message( $result ) ?: $error, 'apiSync' => false ] );
 		}
 	}
 }

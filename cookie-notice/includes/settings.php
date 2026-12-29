@@ -530,7 +530,7 @@ class Cookie_Notice_Settings {
 			}
 
 			echo '
-			</h2>
+			</h2>' . $this->pending_changes_notice() . '
 			<div class="cookie-notice-settings">';
 
 		$this->display_options_sidebar();
@@ -661,6 +661,51 @@ class Cookie_Notice_Settings {
 		echo '
 			<div class="clear"></div>
 		</div>';
+	}
+
+	/**
+	 * Did the classic save before this page load end so for Autoblocking? See validate_options().
+	 *
+	 * @param string $result held_on, held_off, refused or unconfirmed
+	 * @return bool
+	 */
+	private function autoblocking_result( $result ) {
+		return in_array( 'cn_autoblocking_' . $result, wp_list_pluck( get_settings_errors( 'cn_cookie_notice_options' ), 'code' ), true );
+	}
+
+	/**
+	 * The classic interface's notice for changes that wait in the draft, not live yet. Rendered
+	 * hidden, unless a save was just held: js/admin.js asks the platform after the page loads, and
+	 * shows it when something waits (the new interface: PendingNotice.jsx). data-pull: WordPress may
+	 * have an old copy, so the script pulls first. Not on a site whose network manages its banner.
+	 *
+	 * @return string
+	 */
+	private function pending_changes_notice() {
+		$cn     = Cookie_Notice();
+		$app_id = (string) $cn->options['general']['app_id'];
+
+		if ( $app_id === '' || (string) $cn->options['general']['app_key'] === '' || $this->network_managed() || ( $cn->is_network_admin() && ! $cn->is_network_options() ) )
+			return '';
+
+		$held     = $this->autoblocking_result( 'held_on' ) || $this->autoblocking_result( 'held_off' );
+		$blocking = Cookie_Notice_Store::get( 'cookie_notice_app_blocking', [], $cn->is_network_options() );
+
+		// The last test: a pull inside a save records what is live, but leaves the setting alone.
+		$pull = empty( $blocking['lastUpdated'] ) || $this->autoblocking_result( 'unconfirmed' )
+			|| ( isset( $blocking['banner_config']['blocking'] ) && (bool) $blocking['banner_config']['blocking'] !== (bool) $cn->options['general']['app_blocking'] );
+
+		$review_url = $cn->get_url( 'host', '?utm_campaign=configure&utm_source=wordpress&utm_medium=button#/configuration?app-id=' . rawurlencode( $app_id ) );
+
+		return '
+			<div id="cn-pending-changes" class="notice notice-warning inline"' . ( $held ? '' : ' style="display: none"' ) . ' data-pull="' . ( $pull ? '1' : '0' ) . '" role="status">
+				<p><strong>' . esc_html__( 'Saved, not live yet', 'cookie-notice' ) . '</strong></p>
+				<p>' . esc_html__( 'Changes from the Admin Portal are also waiting. Visitors see your current banner until you publish.', 'cookie-notice' ) . '</p>
+				<p>
+					<a href="' . esc_url( $review_url ) . '" class="button button-primary" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Review in Portal', 'cookie-notice' ) . '</a>
+					<button type="button" class="button cn-publish-all">' . esc_html__( 'Publish all', 'cookie-notice' ) . '</button>
+				</p>
+			</div>';
 	}
 
 	/**
@@ -1540,13 +1585,19 @@ class Cookie_Notice_Settings {
 		$cn = Cookie_Notice();
 
 		$engine_off = empty( $cn->options['general']['app_blocking_engine'] );
+		$live       = (bool) $cn->options['general']['app_blocking'];
+		// The value a save just put in the draft; js/admin.js shows the draft's on every later load.
+		$shown      = $this->autoblocking_result( 'held_on' ) || ( $live && ! $this->autoblocking_result( 'held_off' ) );
 
 		echo '
-		<div id="cn_app_blocking">
+		<div id="cn_app_blocking" data-live="' . ( $live ? '1' : '0' ) . '">
 			<label>' .
 			'<input type="hidden" name="cookie_notice_options[app_blocking_rendered]" value="1" />' .
-			'<input type="checkbox" name="cookie_notice_options[app_blocking]" value="1" ' . checked( true, $cn->options['general']['app_blocking'], false ) . ' />' . esc_html__( 'Enable to automatically block 3rd party scripts before user consent is set.', 'cookie-notice' ) . '</label>
-			<p class="description">' . esc_html__( 'Block before consent. Holds third-party scripts until the visitor makes a choice. With this off, scripts load immediately, except where a region rule or a privacy signal still holds them until the visitor chooses; once the visitor chooses, their choice is enforced either way.', 'cookie-notice' ) . '</p>' .
+			// what the checkbox shows; js/admin.js sets both to the draft's while changes wait there
+			'<input type="hidden" name="cookie_notice_options[app_blocking_shown]" value="' . ( $shown ? '1' : '0' ) . '" />' .
+			'<input type="checkbox" name="cookie_notice_options[app_blocking]" value="1" ' . checked( true, $shown, false ) . ' />' . esc_html__( 'Enable to automatically block 3rd party scripts before user consent is set.', 'cookie-notice' ) . '</label>
+			<p class="description">' . esc_html__( 'Block before consent. Holds third-party scripts until the visitor makes a choice. With this off, scripts load immediately, except where a region rule or a privacy signal still holds them until the visitor chooses; once the visitor chooses, their choice is enforced either way.', 'cookie-notice' ) . '</p>
+			<p class="description cn-not-live" style="display: none"></p>' .
 			( $engine_off ? '<p class="description"><span class="cn-warning">*</span> ' . esc_html__( 'No effect while the script blocking engine is off.', 'cookie-notice' ) . '</p>' : '' ) .
 			( $cn->threshold_exceeded() ? '<p class="description"><span class="cn-warning">*</span> ' . esc_html__( 'Paused — visit limit reached, upgrade to resume. Scripts are not held for visitors until your next visit cycle. Your setting stays as you set it.', 'cookie-notice' ) . '</p>' : '' ) .
 		'</div>';
@@ -2760,6 +2811,19 @@ class Cookie_Notice_Settings {
 			// app key
 			$input['app_key'] = isset( $input['app_key'] ) ? sanitize_key( $input['app_key'] ) : $cn->defaults['general']['app_key'];
 
+			// Autoblocking: sent before the pull below, which then reads the result. The checkbox may
+			// show the draft's value, so one the owner did not change is never stored or sent, also
+			// when the App ID changes or goes in this save. null: stored as posted.
+			$autoblocking = null;
+
+			if ( isset( $input['app_blocking_rendered'] ) ) {
+				$stored_row = (array) Cookie_Notice_Store::get( 'cookie_notice_options', [], $is_network );
+				$stored     = isset( $stored_row['app_blocking'] ) ? ! empty( $stored_row['app_blocking'] ) : (bool) $cn->defaults['general']['app_blocking'];
+				$shown      = isset( $input['app_blocking_shown'] ) ? $input['app_blocking_shown'] === '1' : $stored;
+
+				$autoblocking = $cn->welcome_api->save_classic_autoblocking( $input['app_id'], $input['app_key'], isset( $input['app_blocking'] ), $shown, $stored, $is_network );
+			}
+
 			// set app status
 			if ( ! empty( $input['app_id'] ) && ! empty( $input['app_key'] ) ) {
 				$app_data = $cn->welcome_api->get_app_config( $input['app_id'], true, false );
@@ -2794,7 +2858,7 @@ class Cookie_Notice_Settings {
 			if ( isset( $input['app_blocking_rendered'] ) ) {
 				// Checkbox was rendered — honour the submitted value (absent = unchecked = false).
 				// Over the Free visit limit too: the limit never changes this setting (DEC-057).
-				$input['app_blocking'] = isset( $input['app_blocking'] );
+				$input['app_blocking'] = $autoblocking ? $autoblocking['value'] : isset( $input['app_blocking'] );
 			} else {
 				// Sentinel absent: the field was never rendered — the Cookie Consent Settings
 				// section is registered only while the compliance status is active. Preserve
@@ -2806,6 +2870,7 @@ class Cookie_Notice_Settings {
 				unset( $input['app_blocking'] );
 			}
 			unset( $input['app_blocking_rendered'] );
+			unset( $input['app_blocking_shown'] );
 
 			// ── Begin app_blocking_engine sentinel (DEC-012, #2272 pattern)
 			//
@@ -3144,6 +3209,12 @@ class Cookie_Notice_Settings {
 			}
 
 			add_settings_error( 'cn_cookie_notice_options', 'save_cookie_notice_options', esc_html__( 'Settings saved.', 'cookie-notice' ), 'updated' );
+
+			// js/admin.js shows the waiting changes and the buttons on top of the page.
+			if ( $autoblocking && $autoblocking['state'] === 'held' )
+				add_settings_error( 'cn_cookie_notice_options', $autoblocking['on'] ? 'cn_autoblocking_held_on' : 'cn_autoblocking_held_off', esc_html__( 'Autoblocking: saved, not live yet. Your visitors get it when you publish.', 'cookie-notice' ), 'warning' );
+			elseif ( $autoblocking && $autoblocking['error'] !== '' )
+				add_settings_error( 'cn_cookie_notice_options', 'cn_autoblocking_' . $autoblocking['state'], esc_html( sprintf( /* translators: %s: what went wrong */ __( 'Autoblocking: %s', 'cookie-notice' ), $autoblocking['error'] ) ), 'error' );
 		} elseif ( isset( $_POST['reset_cookie_notice_options'] ) ) {
 			// The defaults, keeping only the admin interface and whether an admin chose it.
 			$input = $this->get_reset_options( (array) Cookie_Notice_Store::get( 'cookie_notice_options', [], $is_network ), self::RESET_KEEPS_UI );
@@ -3268,7 +3339,15 @@ class Cookie_Notice_Settings {
 				'settingsSection'			=> $this->current_section,
 				'network'					=> $cn->is_network_admin(),
 				'resetToDefaults'			=> esc_html__( 'Are you sure you want to reset these settings to defaults?', 'cookie-notice' ),
-				'privacyConsentSources'		=> $cn->privacy_consent->get_sources()
+				'privacyConsentSources'		=> $cn->privacy_consent->get_sources(),
+				'noncePending'				=> wp_create_nonce( 'cn_react_nonce' ),
+				'publishAllConfirm'			=> __( 'Everything that is waiting goes live for your visitors: what you saved here and the changes made in the Admin Portal, including changes to script blocking.', 'cookie-notice' ) . "\n\n" . __( 'To see the Admin Portal changes first, choose Review in Portal.', 'cookie-notice' ),
+				'publishing'				=> __( 'Publishing…', 'cookie-notice' ),
+				'published'					=> __( 'Published. Your changes are live. Reload the page to see the current settings.', 'cookie-notice' ),
+				'publishedNotSynced'		=> __( 'Published. Your changes are live. WordPress is still updating its copy.', 'cookie-notice' ),
+				'publishUnconfirmed'		=> __( 'Publishing is not confirmed. Reload the page in a moment to see what is live.', 'cookie-notice' ),
+				'draftBlockingOn'			=> __( 'Not live yet. Your visitors get this change when you publish.', 'cookie-notice' ),
+				'draftBlockingOff'			=> $cn->blocking_is_active() && ! $cn->threshold_exceeded() ? __( 'Not live yet. Autoblocking is still on for your visitors until you publish.', 'cookie-notice' ) : __( 'Not live yet. Your visitors get this change when you publish.', 'cookie-notice' )
 			];
 
 			wp_add_inline_script( 'cookie-notice-admin', 'var cnArgs = ' . wp_json_encode( $script_data ) . ";\n", 'before' );

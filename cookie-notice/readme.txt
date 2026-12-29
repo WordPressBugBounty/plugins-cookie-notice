@@ -4,7 +4,7 @@ Tags: gdpr, compliance, cookies, privacy, google consent mode
 Requires at least: 4.9.6
 Requires PHP: 7.4
 Tested up to: 7.1.5
-Stable tag: 3.1.26
+Stable tag: 3.1.27
 License: MIT License
 License URI: http://opensource.org/licenses/MIT
 
@@ -173,6 +173,13 @@ Yes. Point an MCP-capable assistant (Claude Code, Cursor, and others) at https:/
 5. Cookie Compliance for WordPress — Cookie Consent tab in Banner Only mode, before connecting
 
 == Changelog ==
+
+= 3.1.27 =
+* New: When changes made in the Admin Portal are waiting to be published, your plugin changes to laws, consent signals, banner style, languages and Autoblocking wait with them. A notice lets you review them there or publish everything at once.
+* New: "Next steps" on the Overview now tells you when the privacy policy or Do Not Sell link on your banner is on but has no address.
+* Fix: First-time setup now starts from the laws already saved for your site.
+* Fix: Clicking a selected law card now only opens its details. To switch the law off, use its tick box.
+* Tweak: A website with its own business country now shows that country in the Privacy Laws panel, with a link to change it in the dashboard.
 
 = 3.1.26 =
 * Fix: A failed card or PayPal payment now tells you what to do next, and a retry on the same screen uses the details you just entered. If it is unclear whether you were charged, payment locks until you reload, so you can check for a receipt first.
