@@ -3335,6 +3335,7 @@ class Cookie_Notice_Settings {
 				'noncePrivacyConsent'		=> wp_create_nonce( 'cn-privacy-consent-set-form-status' ),
 				'consentLogsTemplate'		=> $cn->consent_logs->get_single_row_template(),
 				'consentLogsError'			=> $cn->consent_logs->get_error_template(),
+				'reconnectMessages'			=> [ $cn->reconnect_message(), $cn->key_refused_message() ],
 				'settingsTab'				=> $this->current_tab,
 				'settingsSection'			=> $this->current_section,
 				'network'					=> $cn->is_network_admin(),

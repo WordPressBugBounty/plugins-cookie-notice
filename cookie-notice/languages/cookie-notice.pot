@@ -2,14 +2,14 @@
 # This file is distributed under the MIT License.
 msgid ""
 msgstr ""
-"Project-Id-Version: Cookie Compliance for WordPress – Cookie Consent, GDPR & CCPA 3.1.27\n"
+"Project-Id-Version: Cookie Compliance for WordPress – Cookie Consent, GDPR & CCPA 3.1.28\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/cookie-notice\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-29T13:29:32+00:00\n"
+"POT-Creation-Date: 2026-12-31T10:11:48+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: cookie-notice\n"
@@ -39,168 +39,186 @@ msgstr ""
 msgid "https://hu-manity.co/"
 msgstr ""
 
-#: cookie-notice.php:1200
+#: cookie-notice.php:1213
 msgid "This setting applies to every site on the network, so only a Network Administrator (Super Admin) can change it. Please ask your network administrator to make this change."
 msgstr ""
 
-#: cookie-notice.php:1581
+#: cookie-notice.php:1594
 #, php-format
 msgid "%d domain remaining on your plan."
 msgid_plural "%d domains remaining on your plan."
 msgstr[0] ""
 msgstr[1] ""
 
-#: cookie-notice.php:1585
+#: cookie-notice.php:1598
 msgid "No domains remaining on this plan."
 msgstr ""
 
-#: cookie-notice.php:1590
+#: cookie-notice.php:1603
 msgid "Cookie Compliance — Pro is now active on this site."
 msgstr ""
 
-#: cookie-notice.php:1725
+#: cookie-notice.php:1738
 msgid "The admin has been switched."
 msgstr ""
 
-#: cookie-notice.php:1725
-#: includes/welcome.php:781
+#: cookie-notice.php:1738
+#: includes/welcome.php:289
 #: assets/react-admin/cn-admin-react.js
 msgid "Continue"
 msgstr ""
 
-#: cookie-notice.php:1831
+#: cookie-notice.php:1844
 #: includes/settings.php:811
 #: includes/settings.php:836
 msgid "Switch to the new interface"
 msgstr ""
 
-#: cookie-notice.php:1831
+#: cookie-notice.php:1844
 #: includes/settings.php:873
 #: assets/react-admin/cn-admin-react.js
 msgid "Switch to the classic interface"
 msgstr ""
 
-#: cookie-notice.php:1854
+#: cookie-notice.php:1867
 msgid "Only the layout of the Cookie Compliance admin screens changes. Your settings, your Cookie Compliance connection and your banner stay as they are."
 msgstr ""
 
-#: cookie-notice.php:1859
+#: cookie-notice.php:1872
 msgid "Switch"
 msgstr ""
 
-#: cookie-notice.php:1860
-#: cookie-notice.php:2805
+#: cookie-notice.php:1873
+#: cookie-notice.php:2892
 #: assets/react-admin/cn-admin-react.js
 #: assets/react-admin/cn-admin-react.js
 #: assets/react-admin/cn-admin-react.js
 msgid "Cancel"
 msgstr ""
 
-#: cookie-notice.php:2102
+#: cookie-notice.php:2117
 msgid "Cookie Compliance Warning"
 msgstr ""
 
-#: cookie-notice.php:2102
+#: cookie-notice.php:2117
 #, php-format
 msgid "Your website has reached the <b>%1$s visits usage limit for the Cookie Compliance Free Plan</b>. Until the current usage cycle ends on %2$s, scripts are not held for visitors and banner consents are not recorded. Your settings stay as you set them."
 msgstr ""
 
-#: cookie-notice.php:2102
+#: cookie-notice.php:2117
 #, php-format
 msgid "To resume them now, <a href=\"%s\" target=\"_blank\">upgrade your domain to a Pro plan.</a>"
 msgstr ""
 
-#: cookie-notice.php:2112
+#: cookie-notice.php:2127
 #: assets/react-admin/cn-admin-react.js
 msgid "Form consent limit reached"
 msgstr ""
 
-#: cookie-notice.php:2112
+#: cookie-notice.php:2127
 #: assets/react-admin/cn-admin-react.js
 msgid "Your Free plan keeps 100 form consents. New form consents are not being saved. Upgrade to Professional to save them again."
 msgstr ""
 
-#: cookie-notice.php:2112
+#: cookie-notice.php:2127
 #: assets/react-admin/cn-admin-react.js
 msgid "Upgrade to Professional"
 msgstr ""
 
-#: cookie-notice.php:2134
+#: cookie-notice.php:2149
 msgid "We Value Your Feedback"
 msgstr ""
 
-#: cookie-notice.php:2134
+#: cookie-notice.php:2149
 #, php-format
 msgid "Hi, you've been using <strong>Cookie Compliance</strong> for more than %s. We hope it has been a valuable addition to your WordPress site. We would be grateful if you could take a few minutes to share your thoughts by leaving a review."
 msgstr ""
 
-#: cookie-notice.php:2134
+#: cookie-notice.php:2149
 msgid "Thank you for helping us improve and grow!"
 msgstr ""
 
-#: cookie-notice.php:2134
+#: cookie-notice.php:2149
 msgid "Review"
 msgstr ""
 
-#: cookie-notice.php:2134
+#: cookie-notice.php:2149
 msgid "Delay"
 msgstr ""
 
-#: cookie-notice.php:2134
+#: cookie-notice.php:2149
 #: includes/modules/wp-consent-api/wp-consent-api.php:220
 #: assets/react-admin/cn-admin-react.js
 #: assets/react-admin/cn-admin-react.js
 msgid "Dismiss"
 msgstr ""
 
-#: cookie-notice.php:2413
+#: cookie-notice.php:2434
+msgid "Reconnect your site. Your banner and consent records are safe. Sign in again to see consent logs and save settings from WordPress."
+msgstr ""
+
+#: cookie-notice.php:2447
+msgid "Your banner and consent records are safe, but this site must be reconnected to show consent logs. Please ask your network administrator (Super Admin) to sign in again from the Cookie Compliance screen."
+msgstr ""
+
+#: cookie-notice.php:2464
+#: includes/welcome.php:706
+#: includes/welcome.php:775
+#: includes/welcome.php:781
+#: includes/welcome.php:792
+#: includes/welcome.php:823
+#: assets/react-admin/cn-admin-react.js
+msgid "Sign in"
+msgstr ""
+
+#: cookie-notice.php:2500
 msgid "Your banner now uses the New engine."
 msgstr ""
 
-#: cookie-notice.php:2414
+#: cookie-notice.php:2501
 msgid "Your banner now uses the Classic engine."
 msgstr ""
 
 #. translators: %s: date the banner engine changed, in the site's date format.
-#: cookie-notice.php:2417
+#: cookie-notice.php:2504
 #, php-format
 msgid "This changed on %s."
 msgstr ""
 
-#: cookie-notice.php:2422
+#: cookie-notice.php:2509
 msgid "Cache purged"
 msgstr ""
 
-#: cookie-notice.php:2422
+#: cookie-notice.php:2509
 msgid "Purge failed. Try again."
 msgstr ""
 
-#: cookie-notice.php:2427
+#: cookie-notice.php:2514
 msgid "If your site or host caches pages, clear the cache so every visitor gets the new banner."
 msgstr ""
 
-#: cookie-notice.php:2428
+#: cookie-notice.php:2515
 #: includes/settings.php:1209
 #: includes/settings.php:1675
 #: assets/react-admin/cn-admin-react.js
 msgid "Purge Cache"
 msgstr ""
 
-#: cookie-notice.php:2428
+#: cookie-notice.php:2515
 #: assets/react-admin/cn-admin-react.js
 #: assets/react-admin/cn-admin-react.js
 msgid "Preview on my site"
 msgstr ""
 
-#: cookie-notice.php:2674
+#: cookie-notice.php:2761
 msgid "Cookie Compliance - Deactivation survey"
 msgstr ""
 
-#: cookie-notice.php:2739
+#: cookie-notice.php:2826
 msgid "Settings"
 msgstr ""
 
-#: cookie-notice.php:2754
+#: cookie-notice.php:2841
 #: includes/privacy-consent.php:573
 #: includes/settings.php:598
 #: includes/settings.php:641
@@ -216,48 +234,48 @@ msgstr ""
 msgid "Connect Your Site"
 msgstr ""
 
-#: cookie-notice.php:2780
+#: cookie-notice.php:2867
 msgid "We're sorry to see you go. Could you please tell us what happened?"
 msgstr ""
 
-#: cookie-notice.php:2784
+#: cookie-notice.php:2871
 msgid "I couldn't figure out how to make it work."
 msgstr ""
 
-#: cookie-notice.php:2785
+#: cookie-notice.php:2872
 msgid "I found another plugin to use for the same task."
 msgstr ""
 
-#: cookie-notice.php:2786
+#: cookie-notice.php:2873
 msgid "The Cookie Compliance banner is too big."
 msgstr ""
 
-#: cookie-notice.php:2787
+#: cookie-notice.php:2874
 msgid "The Cookie Compliance consent choices (Silver, Gold, Platinum) are confusing."
 msgstr ""
 
-#: cookie-notice.php:2788
+#: cookie-notice.php:2875
 msgid "The Cookie Compliance default settings are too strict."
 msgstr ""
 
-#: cookie-notice.php:2789
+#: cookie-notice.php:2876
 msgid "The Cookie Compliance dashboard is not clear to me."
 msgstr ""
 
-#: cookie-notice.php:2790
+#: cookie-notice.php:2877
 msgid "Support isn't timely."
 msgstr ""
 
-#: cookie-notice.php:2791
-#: includes/welcome.php:538
+#: cookie-notice.php:2878
+#: includes/welcome.php:597
 msgid "Other"
 msgstr ""
 
-#: cookie-notice.php:2806
+#: cookie-notice.php:2893
 msgid "Deactivate"
 msgstr ""
 
-#: cookie-notice.php:2807
+#: cookie-notice.php:2894
 msgid "Deactivate & Submit"
 msgstr ""
 
@@ -490,7 +508,7 @@ msgstr ""
 #: includes/settings.php:1476
 #: includes/settings.php:1487
 #: includes/settings.php:1509
-#: includes/welcome.php:478
+#: includes/welcome.php:537
 msgid "Privacy Consent Logs"
 msgstr ""
 
@@ -673,7 +691,7 @@ msgid "Not honored"
 msgstr ""
 
 #: includes/dashboard.php:1172
-#: includes/welcome.php:387
+#: includes/welcome.php:446
 #: assets/react-admin/cn-admin-react.js
 #: assets/react-admin/cn-admin-react.js
 #: assets/react-admin/cn-admin-react.js
@@ -856,7 +874,7 @@ msgstr ""
 
 #: includes/modules/wp-consent-api/wp-consent-api.php:232
 #: includes/modules/wp-consent-api/wp-consent-api.php:251
-#: includes/settings.php:3686
+#: includes/settings.php:3687
 msgid "You do not have permission to perform this action."
 msgstr ""
 
@@ -1018,7 +1036,7 @@ msgstr ""
 #: includes/settings.php:1479
 #: includes/settings.php:1490
 #: includes/settings.php:1501
-#: includes/welcome.php:439
+#: includes/welcome.php:498
 #: assets/react-admin/cn-admin-react.js
 msgid "Open dashboard"
 msgstr ""
@@ -1092,22 +1110,22 @@ msgid "Could not save: the settings payload could not be decoded. Please retry."
 msgstr ""
 
 #: includes/react-admin-ajax.php:1997
-#: includes/settings.php:4074
+#: includes/settings.php:4075
 msgid "Front Page"
 msgstr ""
 
 #: includes/react-admin-ajax.php:1998
-#: includes/settings.php:4075
+#: includes/settings.php:4076
 msgid "Home Page"
 msgstr ""
 
 #: includes/react-admin-ajax.php:2028
-#: includes/settings.php:4086
+#: includes/settings.php:4087
 msgid "Logged in"
 msgstr ""
 
 #: includes/react-admin-ajax.php:2029
-#: includes/settings.php:4087
+#: includes/settings.php:4088
 msgid "Guest"
 msgstr ""
 
@@ -1134,7 +1152,7 @@ msgstr ""
 #: includes/settings.php:1475
 #: includes/settings.php:1486
 #: includes/settings.php:1508
-#: includes/welcome.php:477
+#: includes/welcome.php:536
 msgid "Cookie Consent Logs"
 msgstr ""
 
@@ -1181,7 +1199,7 @@ msgid "Show the banner"
 msgstr ""
 
 #: includes/settings.php:217
-#: includes/welcome.php:567
+#: includes/welcome.php:626
 #: assets/react-admin/cn-admin-react.js
 #: assets/react-admin/cn-admin-react.js
 #: assets/react-admin/cn-admin-react.js
@@ -1189,7 +1207,7 @@ msgid "Top"
 msgstr ""
 
 #: includes/settings.php:218
-#: includes/welcome.php:566
+#: includes/welcome.php:625
 #: assets/react-admin/cn-admin-react.js
 #: assets/react-admin/cn-admin-react.js
 #: assets/react-admin/cn-admin-react.js
@@ -1389,7 +1407,7 @@ msgstr ""
 
 #: includes/settings.php:318
 #: includes/settings.php:1230
-#: includes/welcome.php:553
+#: includes/welcome.php:612
 #: assets/react-admin/cn-admin-react.js
 #: assets/react-admin/cn-admin-react.js
 #: assets/react-admin/cn-admin-react.js
@@ -1530,71 +1548,73 @@ msgid "Your Cookie Compliance plan:"
 msgstr ""
 
 #: includes/settings.php:957
-#: includes/welcome.php:385
+#: includes/welcome.php:444
 msgid "Professional"
 msgstr ""
 
 #: includes/settings.php:957
 #: includes/settings.php:1912
 #: includes/settings.php:1916
-#: includes/welcome.php:362
-#: includes/welcome.php:660
-#: includes/welcome.php:798
+#: includes/welcome.php:272
+#: includes/welcome.php:421
+#: includes/welcome.php:719
+#: includes/welcome.php:844
+#: assets/react-admin/cn-admin-react.js
 msgid "Free"
 msgstr ""
 
 #: includes/settings.php:960
-#: includes/welcome.php:366
-#: includes/welcome.php:398
+#: includes/welcome.php:425
+#: includes/welcome.php:457
 msgid "GDPR, CCPA, LGPD, PECR requirements"
 msgstr ""
 
 #: includes/settings.php:961
-#: includes/welcome.php:367
-#: includes/welcome.php:399
+#: includes/welcome.php:426
+#: includes/welcome.php:458
 msgid "Consent Analytics Dashboard"
 msgstr ""
 
 #: includes/settings.php:962
-#: includes/welcome.php:400
+#: includes/welcome.php:459
 #, php-format
 msgid "%sUnlimited%s visits"
 msgstr ""
 
 #: includes/settings.php:963
-#: includes/welcome.php:401
+#: includes/welcome.php:460
 #, php-format
 msgid "%sFull%s privacy consent history"
 msgstr ""
 
 #: includes/settings.php:964
-#: includes/welcome.php:402
+#: includes/welcome.php:461
 #, php-format
 msgid "%sConsent history%s beyond 7 days"
 msgstr ""
 
 #: includes/settings.php:965
-#: includes/welcome.php:370
-#: includes/welcome.php:403
+#: includes/welcome.php:429
+#: includes/welcome.php:462
 #, php-format
 msgid "%sMeta & Microsoft%s consent modes"
 msgstr ""
 
 #: includes/settings.php:966
-#: includes/welcome.php:371
-#: includes/welcome.php:404
+#: includes/welcome.php:430
+#: includes/welcome.php:463
 #, php-format
 msgid "%sGeolocation%s support"
 msgstr ""
 
 #: includes/settings.php:967
-#: includes/welcome.php:405
+#: includes/welcome.php:464
 #, php-format
 msgid "%sUnlimited%s languages"
 msgstr ""
 
 #: includes/settings.php:968
-#: includes/welcome.php:406
+#: includes/welcome.php:465
 #, php-format
 msgid "%sPriority%s Support"
 msgstr ""
@@ -1713,7 +1733,7 @@ msgstr ""
 #: includes/settings.php:1392
 #: includes/settings.php:1405
 #: includes/settings.php:1434
-#: includes/welcome.php:475
+#: includes/welcome.php:534
 #: assets/react-admin/cn-admin-react.js
 msgid "Autoblocking"
 msgstr ""
@@ -1874,7 +1894,7 @@ msgstr ""
 #: includes/settings.php:1391
 #: includes/settings.php:1404
 #: includes/settings.php:1433
-#: includes/welcome.php:474
+#: includes/welcome.php:533
 msgid "Consent Banner"
 msgstr ""
 
@@ -1882,7 +1902,7 @@ msgstr ""
 #: includes/settings.php:1406
 #: includes/settings.php:1435
 #: includes/settings.php:1912
-#: includes/welcome.php:476
+#: includes/welcome.php:535
 msgid "Cookie Categories"
 msgstr ""
 
@@ -2188,967 +2208,571 @@ msgstr ""
 msgid "Autoblocking: %s"
 msgstr ""
 
-#: includes/settings.php:3341
+#: includes/settings.php:3342
 msgid "Are you sure you want to reset these settings to defaults?"
-msgstr ""
-
-#: includes/settings.php:3344
-#: assets/react-admin/cn-admin-react.js
-msgid "Everything that is waiting goes live for your visitors: what you saved here and the changes made in the Admin Portal, including changes to script blocking."
-msgstr ""
-
-#: includes/settings.php:3344
-#: assets/react-admin/cn-admin-react.js
-msgid "To see the Admin Portal changes first, choose Review in Portal."
 msgstr ""
 
 #: includes/settings.php:3345
 #: assets/react-admin/cn-admin-react.js
-msgid "Publishing…"
+msgid "Everything that is waiting goes live for your visitors: what you saved here and the changes made in the Admin Portal, including changes to script blocking."
+msgstr ""
+
+#: includes/settings.php:3345
+#: assets/react-admin/cn-admin-react.js
+msgid "To see the Admin Portal changes first, choose Review in Portal."
 msgstr ""
 
 #: includes/settings.php:3346
-msgid "Published. Your changes are live. Reload the page to see the current settings."
+#: assets/react-admin/cn-admin-react.js
+msgid "Publishing…"
 msgstr ""
 
 #: includes/settings.php:3347
-#: assets/react-admin/cn-admin-react.js
-msgid "Published. Your changes are live. WordPress is still updating its copy."
+msgid "Published. Your changes are live. Reload the page to see the current settings."
 msgstr ""
 
 #: includes/settings.php:3348
 #: assets/react-admin/cn-admin-react.js
-msgid "Publishing is not confirmed. Reload the page in a moment to see what is live."
+msgid "Published. Your changes are live. WordPress is still updating its copy."
 msgstr ""
 
 #: includes/settings.php:3349
+#: assets/react-admin/cn-admin-react.js
+msgid "Publishing is not confirmed. Reload the page in a moment to see what is live."
+msgstr ""
+
 #: includes/settings.php:3350
+#: includes/settings.php:3351
 #: assets/react-admin/cn-admin-react.js
 msgid "Not live yet. Your visitors get this change when you publish."
 msgstr ""
 
-#: includes/settings.php:3350
+#: includes/settings.php:3351
 #: assets/react-admin/cn-admin-react.js
 msgid "Not live yet. Autoblocking is still on for your visitors until you publish."
 msgstr ""
 
-#: includes/settings.php:3750
+#: includes/settings.php:3751
 msgid "or"
 msgstr ""
 
-#: includes/settings.php:3817
+#: includes/settings.php:3818
 #: assets/react-admin/cn-admin-react.js
 msgid "+ Add rule"
 msgstr ""
 
-#: includes/settings.php:3818
+#: includes/settings.php:3819
 msgid "Create a set of rules to define the exact conditions for displaying or hiding the banner."
 msgstr ""
 
-#: includes/settings.php:3924
+#: includes/settings.php:3925
 msgid "-- no public archives --"
 msgstr ""
 
-#: includes/settings.php:3943
+#: includes/settings.php:3944
 msgid "-- no public terms --"
 msgstr ""
 
-#: includes/settings.php:4060
+#: includes/settings.php:4061
 #, php-format
 msgid "Untitled Page %d"
 msgstr ""
 
-#: includes/welcome-api.php:118
-#: includes/welcome-api.php:122
-#: includes/welcome-api.php:129
-#: includes/welcome-api.php:142
-#: includes/welcome.php:265
-#: includes/welcome.php:293
-#: includes/welcome.php:296
+#: includes/welcome-api.php:124
+#: includes/welcome-api.php:128
+#: includes/welcome-api.php:135
+#: includes/welcome-api.php:148
+#: includes/welcome.php:331
+#: includes/welcome.php:337
+#: includes/welcome.php:340
 msgid "You do not have permission to access this page."
 msgstr ""
 
-#: includes/welcome-api.php:217
+#: includes/welcome-api.php:222
 msgid "Invalid subscription."
 msgstr ""
 
-#: includes/welcome-api.php:231
+#: includes/welcome-api.php:236
 msgid "License assignment failed."
 msgstr ""
 
-#: includes/welcome-api.php:290
+#: includes/welcome-api.php:295
 msgid "Unable to initialize payment. Please try again later."
 msgstr ""
 
-#: includes/welcome-api.php:294
-#: includes/welcome-api.php:677
+#: includes/welcome-api.php:299
 #: includes/welcome-api.php:687
-#: includes/welcome-api.php:768
-#: includes/welcome-api.php:973
-#: includes/welcome-api.php:2095
-#: includes/welcome-api.php:2582
-#: includes/welcome-api.php:3846
-#: includes/welcome-api.php:6334
-#: includes/welcome.php:133
+#: includes/welcome-api.php:697
+#: includes/welcome-api.php:749
+#: includes/welcome-api.php:1892
+#: includes/welcome-api.php:2303
+#: includes/welcome-api.php:2376
+#: includes/welcome-api.php:3652
+#: includes/welcome-api.php:6187
+#: includes/welcome.php:141
 msgid "Unexpected error occurred. Please try again later."
 msgstr ""
 
-#: includes/welcome-api.php:331
+#: includes/welcome-api.php:336
 msgid "Empty plan or payment method data."
 msgstr ""
 
-#: includes/welcome-api.php:354
+#: includes/welcome-api.php:359
 msgid "We could not reach Cookie Compliance to look up your billing details. Please try again."
 msgstr ""
 
-#: includes/welcome-api.php:393
+#: includes/welcome-api.php:398
 msgid "Unable to create customer data."
 msgstr ""
 
-#: includes/welcome-api.php:446
+#: includes/welcome-api.php:451
 msgid "Unable to create payment method."
 msgstr ""
 
-#: includes/welcome-api.php:452
+#: includes/welcome-api.php:457
 msgid "No payment method token."
 msgstr ""
 
-#: includes/welcome-api.php:532
+#: includes/welcome-api.php:531
+msgid "This website already has a paid plan. Nothing was charged now. Reload this page to see it."
+msgstr ""
+
+#: includes/welcome-api.php:542
 msgid "Check your email for a receipt, and contact support before you pay again."
 msgstr ""
 
-#: includes/welcome-api.php:541
-#: includes/welcome.php:145
+#: includes/welcome-api.php:551
+#: includes/welcome.php:153
 #: assets/react-admin/cn-admin-react.js
 msgid "We could not confirm your upgrade with Cookie Compliance — the connection failed while we were waiting for an answer, so we do not know whether the payment went through. Please check your email for a receipt and contact support before trying again, so you are not charged twice."
 msgstr ""
 
-#: includes/welcome-api.php:579
+#: includes/welcome-api.php:589
 msgid "Please accept the Terms of Service to proceed."
 msgstr ""
 
-#: includes/welcome-api.php:588
-#: includes/welcome-api.php:941
+#: includes/welcome-api.php:598
+#: includes/welcome-api.php:717
 msgid "Email is not allowed to be empty."
 msgstr ""
 
-#: includes/welcome-api.php:598
-#: includes/welcome-api.php:950
+#: includes/welcome-api.php:608
+#: includes/welcome-api.php:726
 msgid "Password is not allowed to be empty."
 msgstr ""
 
-#: includes/welcome-api.php:604
+#: includes/welcome-api.php:614
 msgid "The password contains illegal characters or does not meet the conditions."
 msgstr ""
 
-#: includes/welcome-api.php:610
+#: includes/welcome-api.php:620
 #: assets/react-admin/cn-admin-react.js
 msgid "Passwords do not match."
 msgstr ""
 
-#: includes/welcome-api.php:636
+#: includes/welcome-api.php:646
 msgid "We could not reach Cookie Compliance to create your account. Please try again."
 msgstr ""
 
-#: includes/welcome-api.php:849
-msgid "We could not reach Cookie Compliance to finish setting up this site. Please try again."
-msgstr ""
-
-#: includes/welcome-api.php:869
-msgid "We could not reach Cookie Compliance to activate this site. Please try again."
-msgstr ""
-
-#: includes/welcome-api.php:1040
+#: includes/welcome-api.php:816
 msgid "The Do Not Sell link must be a full web address starting with https:// or http://. Nothing was saved."
 msgstr ""
 
-#: includes/welcome-api.php:1075
+#: includes/welcome-api.php:851
 msgid "Couldn't reach Hu-manity. Nothing was saved — please try again."
 msgstr ""
 
-#: includes/welcome-api.php:1080
+#: includes/welcome-api.php:856
 msgid "Hu-manity can't find this site's banner. Nothing was saved — reconnect the plugin to your account."
 msgstr ""
 
-#: includes/welcome-api.php:1101
+#: includes/welcome-api.php:877
 msgid "This page is out of date. Reload it and save your laws again."
 msgstr ""
 
-#: includes/welcome-api.php:1514
+#: includes/welcome-api.php:1290
 msgid "Your laws could not be applied to your live site. Please try again or visit the portal."
 msgstr ""
 
-#: includes/welcome-api.php:1597
+#: includes/welcome-api.php:1373
 msgid "Configuration synced successfully."
 msgstr ""
 
-#: includes/welcome-api.php:1604
+#: includes/welcome-api.php:1380
 msgid "Failed to sync configuration. Please check your app ID and try again."
 msgstr ""
 
 #. translators: %s: the account's email address.
-#: includes/welcome-api.php:1685
+#: includes/welcome-api.php:1480
 #, php-format
 msgid "For security, please confirm your email first. Nothing was charged. Open the link we sent to %s, then come back here and press the button again. If you cannot find the email, check your spam folder."
 msgstr ""
 
-#: includes/welcome-api.php:1687
+#: includes/welcome-api.php:1482
 msgid "For security, please confirm your email first. Nothing was charged. Open the link we sent to your account email address, then come back here and press the button again. If you cannot find the email, check your spam folder."
 msgstr ""
 
-#: includes/welcome-api.php:1693
+#: includes/welcome-api.php:1488
 msgid "Too many cards were declined. Nothing was charged. Please wait one hour, or contact support."
 msgstr ""
 
-#: includes/welcome-api.php:1696
+#: includes/welcome-api.php:1491
 msgid "This account cannot pay here. Nothing was charged. Please contact support."
 msgstr ""
 
-#: includes/welcome-api.php:1716
+#: includes/welcome-api.php:1511
 msgid "The payment did not go through. Please check the card number, expiry date and CVV, then try again."
 msgstr ""
 
-#: includes/welcome-api.php:1720
+#: includes/welcome-api.php:1515
 msgid "The payment did not go through. The card may be expired or replaced. Please use another card."
 msgstr ""
 
-#: includes/welcome-api.php:1724
+#: includes/welcome-api.php:1519
 msgid "The payment did not go through. Please contact your bank, or use another card."
 msgstr ""
 
-#: includes/welcome-api.php:1728
+#: includes/welcome-api.php:1523
 msgid "The payment did not go through. Please use another card."
 msgstr ""
 
-#: includes/welcome-api.php:1732
+#: includes/welcome-api.php:1527
 msgid "The payment did not go through. Please check your PayPal account, or pay with a card."
 msgstr ""
 
-#: includes/welcome-api.php:1737
+#: includes/welcome-api.php:1532
 msgid "The payment did not go through. Please use another card, or contact your bank."
 msgstr ""
 
-#: includes/welcome-api.php:1808
+#: includes/welcome-api.php:1603
 msgid "Two-step verification is on for this account, but this plugin could not tell how to ask for the code. Connect with your App ID and App Secret Key from the Cookie Compliance dashboard."
 msgstr ""
 
-#: includes/welcome-api.php:1903
+#: includes/welcome-api.php:1698
 msgid "Choose how you want to verify."
 msgstr ""
 
-#: includes/welcome-api.php:1910
+#: includes/welcome-api.php:1705
 #: assets/react-admin/cn-admin-react.js
 msgid "Enter the verification code."
 msgstr ""
 
-#: includes/welcome-api.php:1923
-#: includes/welcome-api.php:2023
+#: includes/welcome-api.php:1718
+#: includes/welcome-api.php:1818
 msgid "Another verification is in progress. Wait a moment and try again."
 msgstr ""
 
-#: includes/welcome-api.php:1978
+#: includes/welcome-api.php:1773
 msgid "That code did not work. Check it and try again."
 msgstr ""
 
-#: includes/welcome-api.php:2010
+#: includes/welcome-api.php:1805
 msgid "A code cannot be sent by email for this account."
 msgstr ""
 
-#: includes/welcome-api.php:2034
+#: includes/welcome-api.php:1829
 msgid "Please wait a minute before requesting another code."
 msgstr ""
 
-#: includes/welcome-api.php:2046
+#: includes/welcome-api.php:1841
 msgid "We could not send a new code. Please try again."
 msgstr ""
 
-#: includes/welcome-api.php:2143
-#: includes/welcome.php:773
-#: assets/react-admin/cn-admin-react.js
+#: includes/welcome-api.php:1965
+#: includes/welcome.php:272
 msgid "Choose one of your apps, or create a new app for this site."
 msgstr ""
 
-#: includes/welcome-api.php:2148
+#: includes/welcome-api.php:1965
+#: includes/welcome.php:272
+msgid "Choose one of your apps."
+msgstr ""
+
+#: includes/welcome-api.php:1970
+#: includes/welcome.php:272
+msgid "Confirm that every site in the network will use this app."
+msgstr ""
+
+#: includes/welcome-api.php:1975
 msgid "Another sign-in step is in progress. Wait a moment and try again."
 msgstr ""
 
-#: includes/welcome-api.php:2245
+#: includes/welcome-api.php:2086
 msgid "Your sign-in session has expired. Please sign in again."
 msgstr ""
 
-#: includes/welcome-api.php:2252
+#: includes/welcome-api.php:2093
 msgid "Too many attempts. Try again in 15 minutes."
 msgstr ""
 
-#: includes/welcome-api.php:2444
+#: includes/welcome-api.php:2280
 msgid "We could not reach Cookie Compliance to list your sites. Please try again."
 msgstr ""
 
-#: includes/welcome-api.php:2543
+#: includes/welcome-api.php:2347
+msgid "We could not reach Cookie Compliance to create your app."
+msgstr ""
+
+#: includes/welcome-api.php:2370
 msgid "That app is no longer on your account. Please sign in again."
 msgstr ""
 
-#: includes/welcome-api.php:2609
-msgid "We could not reach Cookie Compliance to read your plan. Please try again."
+#: includes/welcome-api.php:2399
+msgid "We could not read your plan from Cookie Compliance."
 msgstr ""
 
-#: includes/welcome-api.php:2746
-msgid "We could not reach Cookie Compliance to finish setting up this site. Your settings are unchanged — please try again."
+#: includes/welcome-api.php:2459
+#: includes/welcome-api.php:2575
+msgid "The connection of this site changed while you were signing in."
 msgstr ""
 
-#: includes/welcome-api.php:2821
-msgid "We could not reach Cookie Compliance to activate this site. Your settings are unchanged — please try again."
+#: includes/welcome-api.php:2539
+msgid "Publish this app in the Admin Portal, then sign in again."
 msgstr ""
 
-#: includes/welcome-api.php:2985
-msgid "Your site now uses that app, but its banner settings have not loaded yet. Reopen this page, or use Pull latest settings, to try again."
+#: includes/welcome-api.php:2547
+msgid "Cookie Compliance no longer has this app."
 msgstr ""
 
-#: includes/welcome-api.php:3596
-#: includes/welcome-api.php:3766
-#: includes/welcome-api.php:6028
-#: includes/welcome-api.php:6063
-#: includes/welcome-api.php:6383
+#: includes/welcome-api.php:2550
+msgid "We could not read this app's banner settings from Cookie Compliance."
+msgstr ""
+
+#: includes/welcome-api.php:2570
+msgid "Cookie Compliance could not activate this app."
+msgstr ""
+
+#: includes/welcome-api.php:2621
+msgid "This site could not take the app's banner settings."
+msgstr ""
+
+#: includes/welcome-api.php:2702
+msgid "Nothing changed on this site."
+msgstr ""
+
+#: includes/welcome-api.php:3402
+#: includes/welcome-api.php:3572
+#: includes/welcome-api.php:5881
+#: includes/welcome-api.php:5916
+#: includes/welcome-api.php:6236
 msgid "Connect this site to Cookie Compliance first."
 msgstr ""
 
-#: includes/welcome-api.php:3736
-#: includes/welcome-api.php:6186
-#: includes/welcome-api.php:6225
+#: includes/welcome-api.php:3542
+#: includes/welcome-api.php:6039
+#: includes/welcome-api.php:6078
 msgid "Connect this site to Cookie Compliance first, then choose the country."
 msgstr ""
 
-#: includes/welcome-api.php:3802
+#: includes/welcome-api.php:3608
 msgid "\"AppID\" is not allowed to be empty."
 msgstr ""
 
-#: includes/welcome-api.php:3984
-#: includes/welcome-api.php:4049
+#: includes/welcome-api.php:3826
+#: includes/welcome-api.php:3894
 msgid "We could not reach Cookie Compliance to load your consent records. This does not mean there are none on file — please try again in a moment."
 msgstr ""
 
-#: includes/welcome-api.php:5184
+#: includes/welcome-api.php:5034
 msgid "Your banner was updated in the Admin Portal at the same moment. Please save again."
 msgstr ""
 
-#: includes/welcome-api.php:5187
+#: includes/welcome-api.php:5037
 msgid "Hu-manity did not accept this site's App ID and App Secret Key. Check them, then try again."
 msgstr ""
 
-#: includes/welcome-api.php:5189
+#: includes/welcome-api.php:5039
 msgid "Hu-manity did not answer in time, so this change is not confirmed. Please save again."
 msgstr ""
 
-#: includes/welcome-api.php:5919
-#: includes/welcome-api.php:6380
+#: includes/welcome-api.php:5772
+#: includes/welcome-api.php:6233
 #: assets/react-admin/cn-admin-react.js
 msgid "Shared settings are off. Each site uses its own settings — manage them from each site's dashboard."
 msgstr ""
 
-#: includes/welcome-api.php:5926
+#: includes/welcome-api.php:5779
 msgid "Connect this site to Cookie Compliance first, then choose a style."
 msgstr ""
 
-#: includes/welcome-api.php:5935
+#: includes/welcome-api.php:5788
 msgid "Choose Standard or Compact."
 msgstr ""
 
-#: includes/welcome-api.php:5941
+#: includes/welcome-api.php:5794
 msgid "Banner style is available once this site is on the New engine."
 msgstr ""
 
-#: includes/welcome-api.php:5953
+#: includes/welcome-api.php:5806
 msgid "Publish your banner in the Cookie Compliance dashboard first, then choose a style."
 msgstr ""
 
-#: includes/welcome-api.php:5956
+#: includes/welcome-api.php:5809
 #: assets/react-admin/cn-admin-react.js
 msgid "The banner style could not be saved. Please try again."
 msgstr ""
 
-#: includes/welcome-api.php:6071
+#: includes/welcome-api.php:5924
 msgid "This site is already on a paid plan."
 msgstr ""
 
-#: includes/welcome-api.php:6076
+#: includes/welcome-api.php:5929
 msgid "Choose a plan to use."
 msgstr ""
 
-#: includes/welcome-api.php:6081
+#: includes/welcome-api.php:5934
 #: assets/react-admin/cn-admin-react.js
 msgid "We could not use a license for this site right now. Please try again later."
 msgstr ""
 
-#: includes/welcome-api.php:6176
+#: includes/welcome-api.php:6029
 msgid "Could not load the country list."
 msgstr ""
 
-#: includes/welcome-api.php:6232
+#: includes/welcome-api.php:6085
 msgid "Choose a country."
 msgstr ""
 
-#: includes/welcome-api.php:6406
+#: includes/welcome-api.php:6259
 msgid "Couldn't reach Hu-manity. Please try again."
 msgstr ""
 
-#: includes/welcome-api.php:6449
+#: includes/welcome-api.php:6302
 #: assets/react-admin/cn-admin-react.js
 msgid "Your changes could not be published. Please try again, or publish them in the Admin Portal."
 msgstr ""
 
-#: includes/welcome-api.php:6454
+#: includes/welcome-api.php:6307
 msgid "Hu-manity did not answer in time, so publishing is not confirmed. Reload the page in a moment to see what is live."
 msgstr ""
 
-#: includes/welcome-api.php:6495
+#: includes/welcome-api.php:6348
 msgid "Choose on or off for Autoblocking."
 msgstr ""
 
-#: includes/welcome-api.php:6560
+#: includes/welcome-api.php:6413
 msgid "Couldn't confirm the change with Hu-manity. Autoblocking stays as it was. Please try again."
 msgstr ""
 
-#: includes/welcome-api.php:6562
+#: includes/welcome-api.php:6415
 msgid "Hu-manity did not answer in time, so this change is not confirmed. Reload the page in a moment to see the saved setting."
 msgstr ""
 
-#: includes/welcome.php:134
+#: includes/welcome.php:140
+#: assets/react-admin/cn-admin-react.js
+msgid "Open Admin Portal"
+msgstr ""
+
+#: includes/welcome.php:142
 msgid "Passed"
 msgstr ""
 
-#: includes/welcome.php:135
+#: includes/welcome.php:143
 msgid "Failed"
 msgstr ""
 
-#: includes/welcome.php:136
-#: includes/welcome.php:386
-#: includes/welcome.php:661
-#: includes/welcome.php:799
+#: includes/welcome.php:144
+#: includes/welcome.php:445
+#: includes/welcome.php:720
+#: includes/welcome.php:845
 msgid "monthly"
 msgstr ""
 
-#: includes/welcome.php:137
+#: includes/welcome.php:145
 msgid "yearly"
 msgstr ""
 
-#: includes/welcome.php:141
+#: includes/welcome.php:149
 #, php-format
 msgid "%sCompliance Failed!%sYour website does not achieve minimum viable compliance. %sSign up to Cookie Compliance%s to bring your site into compliance with the latest data privacy rules and regulations."
 msgstr ""
 
-#: includes/welcome.php:142
+#: includes/welcome.php:150
 #, php-format
 msgid "%sCompliance Passed!%sCongratulations. Your website meets minimum viable compliance."
 msgstr ""
 
-#: includes/welcome.php:143
-#: includes/welcome.php:801
+#: includes/welcome.php:151
+#: includes/welcome.php:847
 msgid "available"
 msgstr ""
 
-#: includes/welcome.php:144
+#: includes/welcome.php:152
 msgid "Please fill all the required fields."
 msgstr ""
 
-#: includes/welcome.php:146
+#: includes/welcome.php:154
 #: assets/react-admin/cn-admin-react.js
 msgid "Nothing was charged. Please reload the page, sign in again if asked, and try again."
 msgstr ""
 
-#: includes/welcome.php:311
-msgid "Simple cookie & privacy compliance solution for your business."
+#: includes/welcome.php:272
+#: assets/react-admin/cn-admin-react.js
+msgid "Connected now"
 msgstr ""
 
-#: includes/welcome.php:318
-msgid "Protect your business and take a proactive approach to data privacy laws with Cookie Compliance. Build trust by giving your website visitors a beautiful, multi-level consent experience that complies with the latest cookie regulations in 100+ countries."
+#: includes/welcome.php:272
+#: assets/react-admin/cn-admin-react.js
+msgid "Create a new app for this site"
 msgstr ""
 
-#: includes/welcome.php:322
-msgid "Sign up to Cookie Compliance"
-msgstr ""
-
-#: includes/welcome.php:323
-msgid "Skip for now"
-msgstr ""
-
-#: includes/welcome.php:346
-msgid "Consent Management Platform with simple, transparent pricing."
-msgstr ""
-
-#: includes/welcome.php:348
-msgid "Choose monthly or yearly payment and number of domains for the fully featured, Professional plan. Or start with the limited Free plan."
-msgstr ""
-
-#: includes/welcome.php:352
-msgid "Select plan"
-msgstr ""
-
-#: includes/welcome.php:354
+#: includes/welcome.php:272
 #: assets/react-admin/cn-admin-react.js
 #: assets/react-admin/cn-admin-react.js
+msgid "Pro"
+msgstr ""
+
+#: includes/welcome.php:274
 #: assets/react-admin/cn-admin-react.js
-msgid "Monthly"
+msgid "Choose an app"
 msgstr ""
 
-#: includes/welcome.php:355
-#: assets/react-admin/cn-admin-react.js
-#: assets/react-admin/cn-admin-react.js
-#: assets/react-admin/cn-admin-react.js
-msgid "Yearly"
-msgstr ""
-
-#: includes/welcome.php:355
-#: assets/react-admin/cn-admin-react.js
-#: assets/react-admin/cn-admin-react.js
-msgid "Save 17%"
-msgstr ""
-
-#: includes/welcome.php:368
-#, php-format
-msgid "%s1,000%s visits per 30-day cycle"
-msgstr ""
-
-#: includes/welcome.php:369
-#, php-format
-msgid "Latest %s100%s privacy consents viewable"
-msgstr ""
-
-#: includes/welcome.php:372
-#, php-format
-msgid "%s1 additional%s language"
-msgstr ""
-
-#: includes/welcome.php:373
-#, php-format
-msgid "%sStandard%s Support"
-msgstr ""
-
-#: includes/welcome.php:376
-msgid "Start Free"
-msgstr ""
-
-#: includes/welcome.php:377
-msgid "No credit card · Free to start"
-msgstr ""
-
-#: includes/welcome.php:389
-msgid "Pricing options"
-msgstr ""
-
-#: includes/welcome.php:390
-#: includes/welcome.php:391
-#: includes/welcome.php:392
-#: includes/welcome.php:393
-#, php-format
-msgid "%s domain license"
-msgid_plural "%s domains license"
-msgstr[0] ""
-msgstr[1] ""
-
-#: includes/welcome.php:409
-msgid "Start Professional"
-msgstr ""
-
-#: includes/welcome.php:415
-msgid "I don’t want to create an account now"
-msgstr ""
-
-#: includes/welcome.php:433
-msgid "Congratulations"
-msgstr ""
-
-#: includes/welcome.php:434
-msgid "You have successfully signed up to Cookie Compliance."
-msgstr ""
-
-#: includes/welcome.php:436
-msgid "Sign in to your account and continue configuring your website."
-msgstr ""
-
-#: includes/welcome.php:464
-msgid "Compliance check"
-msgstr ""
-
-#: includes/welcome.php:465
-msgid "This is a Compliance Check to determine your site’s compliance with updated data processing and consent rules under GDPR, CCPA and other international data privacy laws."
-msgstr ""
-
-#: includes/welcome.php:467
-msgid "Site URL"
-msgstr ""
-
-#: includes/welcome.php:468
-msgid "Site Name"
-msgstr ""
-
-#: includes/welcome.php:471
-msgid "Checking..."
-msgstr ""
-
-#: includes/welcome.php:474
-msgid "Notify visitors to the site that it uses cookies or similar technologies."
-msgstr ""
-
-#: includes/welcome.php:475
-msgid "Block non-essential 3rd party services until consent is registered."
-msgstr ""
-
-#: includes/welcome.php:476
-msgid "Allow to customize the consent requested per purpose of use."
-msgstr ""
-
-#: includes/welcome.php:477
-msgid "Save the website visitor's cookie consent preferences."
-msgstr ""
-
-#: includes/welcome.php:478
-msgid "Record the website user's consent to the processing of personal data."
-msgstr ""
-
-#: includes/welcome.php:479
-msgid "Proof-of-Consent"
-msgstr ""
-
-#: includes/welcome.php:479
-msgid "Store and export a Proof-of-consent in secure audit format."
-msgstr ""
-
-#: includes/welcome.php:503
-msgid "Live Setup"
-msgstr ""
-
-#: includes/welcome.php:504
-msgid "Configure your Cookie Compliance design and compliance features through the options below. Click Apply Setup to save the configuration and go to selecting your preferred cookie solution."
-msgstr ""
-
-#: includes/welcome.php:508
-msgid "Banner Compliance"
-msgstr ""
-
-#: includes/welcome.php:529
-msgid "Select the laws that apply to your business"
-msgstr ""
-
-#: includes/welcome.php:531
-#: assets/react-admin/cn-admin-react.js
-#: assets/react-admin/cn-admin-react.js
-msgid "GDPR"
-msgstr ""
-
-#: includes/welcome.php:531
-msgid "European Union and Switzerland"
-msgstr ""
-
-#: includes/welcome.php:532
-#: assets/react-admin/cn-admin-react.js
-msgid "CCPA"
-msgstr ""
-
-#: includes/welcome.php:532
-msgid "CCPA/CPRA"
-msgstr ""
-
-#: includes/welcome.php:532
-msgid "California"
-msgstr ""
-
-#: includes/welcome.php:533
-msgid "Other U.S. State Laws"
-msgstr ""
-
-#: includes/welcome.php:533
-msgid "Virginia, Colorado, Connecticut, Utah, etc."
-msgstr ""
-
-#: includes/welcome.php:534
-#: assets/react-admin/cn-admin-react.js
-msgid "UK PECR"
-msgstr ""
-
-#: includes/welcome.php:534
-#: assets/react-admin/cn-admin-react.js
-msgid "United Kingdom"
-msgstr ""
-
-#: includes/welcome.php:535
-#: assets/react-admin/cn-admin-react.js
-msgid "LGPD"
-msgstr ""
-
-#: includes/welcome.php:535
-#: assets/react-admin/cn-admin-react.js
-msgid "Brazil"
-msgstr ""
-
-#: includes/welcome.php:536
-#: assets/react-admin/cn-admin-react.js
-msgid "PIPEDA"
-msgstr ""
-
-#: includes/welcome.php:536
-#: assets/react-admin/cn-admin-react.js
-msgid "Canada"
-msgstr ""
-
-#: includes/welcome.php:537
-#: assets/react-admin/cn-admin-react.js
-msgid "POPIA"
-msgstr ""
-
-#: includes/welcome.php:537
-#: assets/react-admin/cn-admin-react.js
-msgid "South Africa"
-msgstr ""
-
-#: includes/welcome.php:542
-msgid "Select a naming style for the consent choices"
-msgstr ""
-
-#: includes/welcome.php:544
-msgid "Private, Balanced, Personalized"
-msgstr ""
-
-#: includes/welcome.php:545
-msgid "Silver, Gold, Platinum"
-msgstr ""
-
-#: includes/welcome.php:546
-msgid "Reject All, Accept Some, Accept All​"
-msgstr ""
-
-#: includes/welcome.php:550
-msgid "Select basic consent options:"
-msgstr ""
-
-#: includes/welcome.php:560
-#: assets/react-admin/cn-admin-react.js
-msgid "Banner Design"
-msgstr ""
-
-#: includes/welcome.php:564
-msgid "Select your preferred display position"
-msgstr ""
-
-#: includes/welcome.php:568
-#: assets/react-admin/cn-admin-react.js
-msgid "Left"
-msgstr ""
-
-#: includes/welcome.php:569
-#: assets/react-admin/cn-admin-react.js
-msgid "Right"
-msgstr ""
-
-#: includes/welcome.php:570
-msgid "Center"
-msgstr ""
-
-#: includes/welcome.php:574
-msgid "Adjust the banner color scheme"
-msgstr ""
-
-#: includes/welcome.php:576
-msgid "Color of switches that are on and the reopen button."
-msgstr ""
-
-#: includes/welcome.php:577
-msgid "Color of the banner background."
-msgstr ""
-
-#: includes/welcome.php:578
-msgid "Color of the body text."
-msgstr ""
-
-#: includes/welcome.php:579
-msgid "Color of switches that are off."
-msgstr ""
-
-#: includes/welcome.php:580
-msgid "Color of the heading text."
-msgstr ""
-
-#: includes/welcome.php:581
-msgid "Color of the button text."
-msgstr ""
-
-#: includes/welcome.php:589
-msgid "Apply Setup"
-msgstr ""
-
-#: includes/welcome.php:607
-msgid "Compliance account"
-msgstr ""
-
-#: includes/welcome.php:609
-msgid "Create a Cookie Compliance account and select your preferred plan."
-msgstr ""
-
-#: includes/welcome.php:613
-#: assets/react-admin/cn-admin-react.js
-#: assets/react-admin/cn-admin-react.js
-#: assets/react-admin/cn-admin-react.js
-msgid "Create Account"
-msgstr ""
-
-#: includes/welcome.php:618
-#: includes/welcome.php:727
-#: assets/react-admin/cn-admin-react.js
-#: assets/react-admin/cn-admin-react.js
-msgid "Email address"
-msgstr ""
-
-#: includes/welcome.php:621
-#: includes/welcome.php:730
-#: assets/react-admin/cn-admin-react.js
-#: assets/react-admin/cn-admin-react.js
-msgid "Password"
-msgstr ""
-
-#: includes/welcome.php:625
-#: assets/react-admin/cn-admin-react.js
-msgid "Confirm Password"
-msgstr ""
-
-#: includes/welcome.php:629
-#, php-format
-msgid "I have read and agree to the %sTerms of Service%s"
-msgstr ""
-
-#: includes/welcome.php:633
-msgid "Sign Up"
-msgstr ""
-
-#: includes/welcome.php:647
-#: assets/react-admin/cn-admin-react.js
-#: assets/react-admin/cn-admin-react.js
-msgid "Already have an account?"
-msgstr ""
-
-#: includes/welcome.php:647
-#: includes/welcome.php:716
-#: includes/welcome.php:722
-#: includes/welcome.php:733
-#: includes/welcome.php:763
-#: assets/react-admin/cn-admin-react.js
-msgid "Sign in"
-msgstr ""
-
-#: includes/welcome.php:654
-#: includes/welcome.php:792
-#: assets/react-admin/cn-admin-react.js
-#: assets/react-admin/cn-admin-react.js
-msgid "Select Plan"
-msgstr ""
-
-#: includes/welcome.php:661
-#: includes/welcome.php:799
-#, php-format
-msgid "%sProfessional%s"
-msgstr ""
-
-#: includes/welcome.php:665
-#: includes/welcome.php:806
-#: includes/welcome.php:845
-#: assets/react-admin/cn-admin-react.js
-msgid "Confirm"
-msgstr ""
-
-#: includes/welcome.php:670
-#: includes/welcome.php:811
-msgid "Payment Method"
-msgstr ""
-
-#: includes/welcome.php:672
-#: includes/welcome.php:813
-msgid "Credit Card"
-msgstr ""
-
-#: includes/welcome.php:673
-#: includes/welcome.php:814
-msgid "PayPal"
-msgstr ""
-
-#: includes/welcome.php:679
-#: includes/welcome.php:820
-#: assets/react-admin/cn-admin-react.js
-msgid "Card Number"
-msgstr ""
-
-#: includes/welcome.php:683
-#: includes/welcome.php:824
-msgid "Expiration Date"
-msgstr ""
-
-#: includes/welcome.php:687
-#: includes/welcome.php:828
-msgid "CVC/CVV"
-msgstr ""
-
-#: includes/welcome.php:691
-#: includes/welcome.php:832
-msgid "Submit"
-msgstr ""
-
-#: includes/welcome.php:718
-msgid "Sign in to your existing Cookie Compliance account and select your preferred plan."
-msgstr ""
-
-#: includes/welcome.php:752
-#: assets/react-admin/cn-admin-react.js
-msgid "Enter the code"
-msgstr ""
-
-#. translators: %s: email address.
-#: includes/welcome.php:753
+#. translators: %s: this site's domain.
+#: includes/welcome.php:275
 #: assets/react-admin/cn-admin-react.js
 #, php-format,js-format
-msgid "Enter the code we emailed to %s."
+msgid "You are signed in. Which app on your account is %s?"
 msgstr ""
 
-#: includes/welcome.php:754
-#: assets/react-admin/cn-admin-react.js
-msgid "Enter the code from your authenticator app."
-msgstr ""
-
-#: includes/welcome.php:755
-#: assets/react-admin/cn-admin-react.js
-msgid "Enter one of your backup codes."
-msgstr ""
-
-#. translators: %s: email address.
-#: includes/welcome.php:756
+#. translators: %s: an App ID.
+#: includes/welcome.php:277
 #: assets/react-admin/cn-admin-react.js
 #, php-format,js-format
-msgid "We sent a code to %s."
+msgid "This site uses the app %s, which is not on this account. Sign in with the account that has it to keep your banner and settings."
 msgstr ""
 
-#: includes/welcome.php:758
+#: includes/welcome.php:278
 #: assets/react-admin/cn-admin-react.js
-msgid "Verification code"
+msgid "Sign in with another account"
 msgstr ""
 
-#: includes/welcome.php:766
+#: includes/welcome.php:279
 #: assets/react-admin/cn-admin-react.js
-msgid "Resend code"
+msgid "Or use another app for this site:"
 msgstr ""
 
-#: includes/welcome.php:767
+#: includes/welcome.php:282
 #: assets/react-admin/cn-admin-react.js
-msgid "Email me a code"
+msgid "This site will use that app's banner settings."
 msgstr ""
 
-#: includes/welcome.php:768
+#: includes/welcome.php:282
 #: assets/react-admin/cn-admin-react.js
-msgid "Use your authenticator app"
+msgid "Every site in the network will use that app's banner settings."
 msgstr ""
 
-#: includes/welcome.php:769
+#: includes/welcome.php:284
 #: assets/react-admin/cn-admin-react.js
-msgid "Use a backup code"
+msgid "This app will be used for every site in the network. Sites that have their own app now will use this one instead."
 msgstr ""
 
-#: includes/welcome.php:770
-#: includes/welcome.php:784
+#: includes/welcome.php:285
+#: assets/react-admin/cn-admin-react.js
+msgid "Use this app for every site in the network"
+msgstr ""
+
+#: includes/welcome.php:292
+#: includes/welcome.php:830
 #: assets/react-admin/cn-admin-react.js
 #: assets/react-admin/cn-admin-react.js
 #: assets/react-admin/cn-admin-react.js
@@ -3156,62 +2780,523 @@ msgstr ""
 msgid "Back"
 msgstr ""
 
-#: includes/welcome.php:773
-#: assets/react-admin/cn-admin-react.js
-msgid "Connected now"
+#: includes/welcome.php:370
+msgid "Simple cookie & privacy compliance solution for your business."
 msgstr ""
 
-#: includes/welcome.php:773
-#: assets/react-admin/cn-admin-react.js
-msgid "Create a new app for this site"
+#: includes/welcome.php:377
+msgid "Protect your business and take a proactive approach to data privacy laws with Cookie Compliance. Build trust by giving your website visitors a beautiful, multi-level consent experience that complies with the latest cookie regulations in 100+ countries."
 msgstr ""
 
-#: includes/welcome.php:775
-#: assets/react-admin/cn-admin-react.js
-msgid "Choose an app"
+#: includes/welcome.php:381
+msgid "Sign up to Cookie Compliance"
 msgstr ""
 
-#. translators: %s: this site's domain.
-#: includes/welcome.php:776
+#: includes/welcome.php:382
+msgid "Skip for now"
+msgstr ""
+
+#: includes/welcome.php:405
+msgid "Consent Management Platform with simple, transparent pricing."
+msgstr ""
+
+#: includes/welcome.php:407
+msgid "Choose monthly or yearly payment and number of domains for the fully featured, Professional plan. Or start with the limited Free plan."
+msgstr ""
+
+#: includes/welcome.php:411
+msgid "Select plan"
+msgstr ""
+
+#: includes/welcome.php:413
+#: assets/react-admin/cn-admin-react.js
+#: assets/react-admin/cn-admin-react.js
+#: assets/react-admin/cn-admin-react.js
+msgid "Monthly"
+msgstr ""
+
+#: includes/welcome.php:414
+#: assets/react-admin/cn-admin-react.js
+#: assets/react-admin/cn-admin-react.js
+#: assets/react-admin/cn-admin-react.js
+msgid "Yearly"
+msgstr ""
+
+#: includes/welcome.php:414
+#: assets/react-admin/cn-admin-react.js
+#: assets/react-admin/cn-admin-react.js
+msgid "Save 17%"
+msgstr ""
+
+#: includes/welcome.php:427
+#, php-format
+msgid "%s1,000%s visits per 30-day cycle"
+msgstr ""
+
+#: includes/welcome.php:428
+#, php-format
+msgid "Latest %s100%s privacy consents viewable"
+msgstr ""
+
+#: includes/welcome.php:431
+#, php-format
+msgid "%s1 additional%s language"
+msgstr ""
+
+#: includes/welcome.php:432
+#, php-format
+msgid "%sStandard%s Support"
+msgstr ""
+
+#: includes/welcome.php:435
+msgid "Start Free"
+msgstr ""
+
+#: includes/welcome.php:436
+msgid "No credit card · Free to start"
+msgstr ""
+
+#: includes/welcome.php:448
+msgid "Pricing options"
+msgstr ""
+
+#: includes/welcome.php:449
+#: includes/welcome.php:450
+#: includes/welcome.php:451
+#: includes/welcome.php:452
+#, php-format
+msgid "%s domain license"
+msgid_plural "%s domains license"
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/welcome.php:468
+msgid "Start Professional"
+msgstr ""
+
+#: includes/welcome.php:474
+msgid "I don’t want to create an account now"
+msgstr ""
+
+#: includes/welcome.php:492
+msgid "Congratulations"
+msgstr ""
+
+#: includes/welcome.php:493
+msgid "You have successfully signed up to Cookie Compliance."
+msgstr ""
+
+#: includes/welcome.php:495
+msgid "Sign in to your account and continue configuring your website."
+msgstr ""
+
+#: includes/welcome.php:523
+msgid "Compliance check"
+msgstr ""
+
+#: includes/welcome.php:524
+msgid "This is a Compliance Check to determine your site’s compliance with updated data processing and consent rules under GDPR, CCPA and other international data privacy laws."
+msgstr ""
+
+#: includes/welcome.php:526
+msgid "Site URL"
+msgstr ""
+
+#: includes/welcome.php:527
+msgid "Site Name"
+msgstr ""
+
+#: includes/welcome.php:530
+msgid "Checking..."
+msgstr ""
+
+#: includes/welcome.php:533
+msgid "Notify visitors to the site that it uses cookies or similar technologies."
+msgstr ""
+
+#: includes/welcome.php:534
+msgid "Block non-essential 3rd party services until consent is registered."
+msgstr ""
+
+#: includes/welcome.php:535
+msgid "Allow to customize the consent requested per purpose of use."
+msgstr ""
+
+#: includes/welcome.php:536
+msgid "Save the website visitor's cookie consent preferences."
+msgstr ""
+
+#: includes/welcome.php:537
+msgid "Record the website user's consent to the processing of personal data."
+msgstr ""
+
+#: includes/welcome.php:538
+msgid "Proof-of-Consent"
+msgstr ""
+
+#: includes/welcome.php:538
+msgid "Store and export a Proof-of-consent in secure audit format."
+msgstr ""
+
+#: includes/welcome.php:562
+msgid "Live Setup"
+msgstr ""
+
+#: includes/welcome.php:563
+msgid "Configure your Cookie Compliance design and compliance features through the options below. Click Apply Setup to save the configuration and go to selecting your preferred cookie solution."
+msgstr ""
+
+#: includes/welcome.php:567
+msgid "Banner Compliance"
+msgstr ""
+
+#: includes/welcome.php:588
+msgid "Select the laws that apply to your business"
+msgstr ""
+
+#: includes/welcome.php:590
+#: assets/react-admin/cn-admin-react.js
+#: assets/react-admin/cn-admin-react.js
+msgid "GDPR"
+msgstr ""
+
+#: includes/welcome.php:590
+msgid "European Union and Switzerland"
+msgstr ""
+
+#: includes/welcome.php:591
+#: assets/react-admin/cn-admin-react.js
+msgid "CCPA"
+msgstr ""
+
+#: includes/welcome.php:591
+msgid "CCPA/CPRA"
+msgstr ""
+
+#: includes/welcome.php:591
+msgid "California"
+msgstr ""
+
+#: includes/welcome.php:592
+msgid "Other U.S. State Laws"
+msgstr ""
+
+#: includes/welcome.php:592
+msgid "Virginia, Colorado, Connecticut, Utah, etc."
+msgstr ""
+
+#: includes/welcome.php:593
+#: assets/react-admin/cn-admin-react.js
+msgid "UK PECR"
+msgstr ""
+
+#: includes/welcome.php:593
+#: assets/react-admin/cn-admin-react.js
+msgid "United Kingdom"
+msgstr ""
+
+#: includes/welcome.php:594
+#: assets/react-admin/cn-admin-react.js
+msgid "LGPD"
+msgstr ""
+
+#: includes/welcome.php:594
+#: assets/react-admin/cn-admin-react.js
+msgid "Brazil"
+msgstr ""
+
+#: includes/welcome.php:595
+#: assets/react-admin/cn-admin-react.js
+msgid "PIPEDA"
+msgstr ""
+
+#: includes/welcome.php:595
+#: assets/react-admin/cn-admin-react.js
+msgid "Canada"
+msgstr ""
+
+#: includes/welcome.php:596
+#: assets/react-admin/cn-admin-react.js
+msgid "POPIA"
+msgstr ""
+
+#: includes/welcome.php:596
+#: assets/react-admin/cn-admin-react.js
+msgid "South Africa"
+msgstr ""
+
+#: includes/welcome.php:601
+msgid "Select a naming style for the consent choices"
+msgstr ""
+
+#: includes/welcome.php:603
+msgid "Private, Balanced, Personalized"
+msgstr ""
+
+#: includes/welcome.php:604
+msgid "Silver, Gold, Platinum"
+msgstr ""
+
+#: includes/welcome.php:605
+msgid "Reject All, Accept Some, Accept All​"
+msgstr ""
+
+#: includes/welcome.php:609
+msgid "Select basic consent options:"
+msgstr ""
+
+#: includes/welcome.php:619
+#: assets/react-admin/cn-admin-react.js
+msgid "Banner Design"
+msgstr ""
+
+#: includes/welcome.php:623
+msgid "Select your preferred display position"
+msgstr ""
+
+#: includes/welcome.php:627
+#: assets/react-admin/cn-admin-react.js
+msgid "Left"
+msgstr ""
+
+#: includes/welcome.php:628
+#: assets/react-admin/cn-admin-react.js
+msgid "Right"
+msgstr ""
+
+#: includes/welcome.php:629
+msgid "Center"
+msgstr ""
+
+#: includes/welcome.php:633
+msgid "Adjust the banner color scheme"
+msgstr ""
+
+#: includes/welcome.php:635
+msgid "Color of switches that are on and the reopen button."
+msgstr ""
+
+#: includes/welcome.php:636
+msgid "Color of the banner background."
+msgstr ""
+
+#: includes/welcome.php:637
+msgid "Color of the body text."
+msgstr ""
+
+#: includes/welcome.php:638
+msgid "Color of switches that are off."
+msgstr ""
+
+#: includes/welcome.php:639
+msgid "Color of the heading text."
+msgstr ""
+
+#: includes/welcome.php:640
+msgid "Color of the button text."
+msgstr ""
+
+#: includes/welcome.php:648
+msgid "Apply Setup"
+msgstr ""
+
+#: includes/welcome.php:666
+msgid "Compliance account"
+msgstr ""
+
+#: includes/welcome.php:668
+msgid "Create a Cookie Compliance account and select your preferred plan."
+msgstr ""
+
+#: includes/welcome.php:672
+#: assets/react-admin/cn-admin-react.js
+#: assets/react-admin/cn-admin-react.js
+#: assets/react-admin/cn-admin-react.js
+msgid "Create Account"
+msgstr ""
+
+#: includes/welcome.php:677
+#: includes/welcome.php:786
+#: assets/react-admin/cn-admin-react.js
+#: assets/react-admin/cn-admin-react.js
+msgid "Email address"
+msgstr ""
+
+#: includes/welcome.php:680
+#: includes/welcome.php:789
+#: assets/react-admin/cn-admin-react.js
+#: assets/react-admin/cn-admin-react.js
+msgid "Password"
+msgstr ""
+
+#: includes/welcome.php:684
+#: assets/react-admin/cn-admin-react.js
+msgid "Confirm Password"
+msgstr ""
+
+#: includes/welcome.php:688
+#, php-format
+msgid "I have read and agree to the %sTerms of Service%s"
+msgstr ""
+
+#: includes/welcome.php:692
+msgid "Sign Up"
+msgstr ""
+
+#: includes/welcome.php:706
+#: assets/react-admin/cn-admin-react.js
+#: assets/react-admin/cn-admin-react.js
+msgid "Already have an account?"
+msgstr ""
+
+#: includes/welcome.php:713
+#: includes/welcome.php:838
+#: assets/react-admin/cn-admin-react.js
+#: assets/react-admin/cn-admin-react.js
+msgid "Select Plan"
+msgstr ""
+
+#: includes/welcome.php:720
+#: includes/welcome.php:845
+#, php-format
+msgid "%sProfessional%s"
+msgstr ""
+
+#: includes/welcome.php:724
+#: includes/welcome.php:852
+#: includes/welcome.php:891
+#: assets/react-admin/cn-admin-react.js
+msgid "Confirm"
+msgstr ""
+
+#: includes/welcome.php:729
+#: includes/welcome.php:857
+msgid "Payment Method"
+msgstr ""
+
+#: includes/welcome.php:731
+#: includes/welcome.php:859
+msgid "Credit Card"
+msgstr ""
+
+#: includes/welcome.php:732
+#: includes/welcome.php:860
+msgid "PayPal"
+msgstr ""
+
+#: includes/welcome.php:738
+#: includes/welcome.php:866
+#: assets/react-admin/cn-admin-react.js
+msgid "Card Number"
+msgstr ""
+
+#: includes/welcome.php:742
+#: includes/welcome.php:870
+msgid "Expiration Date"
+msgstr ""
+
+#: includes/welcome.php:746
+#: includes/welcome.php:874
+msgid "CVC/CVV"
+msgstr ""
+
+#: includes/welcome.php:750
+#: includes/welcome.php:878
+msgid "Submit"
+msgstr ""
+
+#: includes/welcome.php:777
+msgid "Sign in to your existing Cookie Compliance account and select your preferred plan."
+msgstr ""
+
+#: includes/welcome.php:794
+#: assets/react-admin/cn-admin-react.js
+msgid "Forgot password?"
+msgstr ""
+
+#: includes/welcome.php:812
+#: assets/react-admin/cn-admin-react.js
+msgid "Enter the code"
+msgstr ""
+
+#. translators: %s: email address.
+#: includes/welcome.php:813
 #: assets/react-admin/cn-admin-react.js
 #, php-format,js-format
-msgid "None of your apps is for %s. Choose the app this site should use."
+msgid "Enter the code we emailed to %s."
 msgstr ""
 
-#: includes/welcome.php:778
+#: includes/welcome.php:814
 #: assets/react-admin/cn-admin-react.js
-msgid "This site will use that app's banner settings."
+msgid "Enter the code from your authenticator app."
 msgstr ""
 
-#: includes/welcome.php:787
+#: includes/welcome.php:815
+#: assets/react-admin/cn-admin-react.js
+msgid "Enter one of your backup codes."
+msgstr ""
+
+#. translators: %s: email address.
+#: includes/welcome.php:816
+#: assets/react-admin/cn-admin-react.js
+#, php-format,js-format
+msgid "We sent a code to %s."
+msgstr ""
+
+#: includes/welcome.php:818
+#: assets/react-admin/cn-admin-react.js
+msgid "Verification code"
+msgstr ""
+
+#: includes/welcome.php:826
+#: assets/react-admin/cn-admin-react.js
+msgid "Resend code"
+msgstr ""
+
+#: includes/welcome.php:827
+#: assets/react-admin/cn-admin-react.js
+msgid "Email me a code"
+msgstr ""
+
+#: includes/welcome.php:828
+#: assets/react-admin/cn-admin-react.js
+msgid "Use your authenticator app"
+msgstr ""
+
+#: includes/welcome.php:829
+#: assets/react-admin/cn-admin-react.js
+msgid "Use a backup code"
+msgstr ""
+
+#: includes/welcome.php:833
 msgid "Don't have an account yet?"
 msgstr ""
 
-#: includes/welcome.php:787
+#: includes/welcome.php:833
 msgid "Sign up"
 msgstr ""
 
-#: includes/welcome.php:801
+#: includes/welcome.php:847
 msgid "Use License"
 msgstr ""
 
-#: includes/welcome.php:841
+#: includes/welcome.php:887
 msgid "Select subscription"
 msgstr ""
 
-#: includes/welcome.php:842
+#: includes/welcome.php:888
 msgid "Licenses"
 msgstr ""
 
-#: includes/welcome.php:865
+#: includes/welcome.php:911
 msgid "Success!"
 msgstr ""
 
-#: includes/welcome.php:866
+#: includes/welcome.php:912
 msgid "You have successfully integrated your website with Cookie Compliance."
 msgstr ""
 
-#: includes/welcome.php:866
+#: includes/welcome.php:912
 #, php-format
 msgid "Go to Cookie Compliance now. Or access it anytime from your %sCompliance settings page%s."
 msgstr ""
@@ -3796,6 +3881,11 @@ msgid "Maybe later — stay on Free"
 msgstr ""
 
 #: assets/react-admin/cn-admin-react.js
+#: assets/react-admin/cn-admin-react.js
+msgid "Something went wrong. Please try again."
+msgstr ""
+
+#: assets/react-admin/cn-admin-react.js
 msgid "Email is required."
 msgstr ""
 
@@ -3814,14 +3904,6 @@ msgstr ""
 
 #: assets/react-admin/cn-admin-react.js
 msgid "Please accept the Terms of Service to continue."
-msgstr ""
-
-#: assets/react-admin/cn-admin-react.js
-#: assets/react-admin/cn-admin-react.js
-#: assets/react-admin/cn-admin-react.js
-#: assets/react-admin/cn-admin-react.js
-#: assets/react-admin/cn-admin-react.js
-msgid "Something went wrong. Please try again."
 msgstr ""
 
 #: assets/react-admin/cn-admin-react.js
@@ -3901,10 +3983,6 @@ msgstr ""
 
 #: assets/react-admin/cn-admin-react.js
 msgid "Your password"
-msgstr ""
-
-#: assets/react-admin/cn-admin-react.js
-msgid "Forgot password?"
 msgstr ""
 
 #: assets/react-admin/cn-admin-react.js
@@ -5930,10 +6008,6 @@ msgstr ""
 
 #: assets/react-admin/cn-admin-react.js
 msgid "Protection"
-msgstr ""
-
-#: assets/react-admin/cn-admin-react.js
-msgid "Pro"
 msgstr ""
 
 #: assets/react-admin/cn-admin-react.js

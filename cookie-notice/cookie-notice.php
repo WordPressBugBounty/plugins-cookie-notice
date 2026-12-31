@@ -2,7 +2,7 @@
 /*
 Plugin Name: Cookie Compliance for WordPress – Cookie Consent, GDPR & CCPA
 Description: Cookie Compliance for WordPress (formerly "Compliance by Hu-manity.co" / "Cookie Notice") — the WordPress component of Cookie Compliance, the consent management platform by Hu-manity.co. Cookie consent banner, pre-consent script blocking, Google Consent Mode v2, WP Consent API integration, and consent records for GDPR, CCPA and global data privacy laws.
-Version: 3.1.27
+Version: 3.1.28
 Author: Hu-manity.co
 Author URI: https://hu-manity.co/
 Plugin URI: https://cookie-compliance.co/
@@ -238,7 +238,7 @@ class Cookie_Notice {
 			'threshold_exceeded'	=> false,
 			'activation_datetime'	=> 0
 		],
-		'version'	=> '3.1.27'
+		'version'	=> '3.1.28'
 	];
 
 	/**
@@ -452,6 +452,8 @@ class Cookie_Notice {
 		add_action( 'wp_ajax_cn_dismiss_notice', [ $this, 'ajax_dismiss_admin_notice' ] );
 		add_action( 'wp_ajax_cn_review_notice', [ $this, 'ajax_review_notice' ] );
 		add_action( 'wp_ajax_cn-deactivate-plugin', [ $this, 'deactivate_plugin' ] );
+		add_action( 'admin_notices', [ $this, 'display_reconnect_notice' ] );
+		add_action( 'network_admin_notices', [ $this, 'display_reconnect_notice' ] );
 		add_action( 'admin_notices', [ $this, 'display_engine_notice' ] );
 		add_action( 'network_admin_notices', [ $this, 'display_engine_notice' ] );
 		add_action( 'wp_ajax_cn_dismiss_engine_notice', [ $this, 'ajax_dismiss_engine_notice' ] );
@@ -641,6 +643,17 @@ class Cookie_Notice {
 			'activation_datetime'	=> $activation
 		];
 
+	}
+
+	/**
+	 * Forget the status this request loaded, in memory only: a sign-in that moves the site to another
+	 * app (Cookie_Notice_Welcome_API::connect_app()) must not carry over the activation time and the
+	 * engine of the app it leaves. The stored row is untouched.
+	 *
+	 * @return void
+	 */
+	public function reset_status_data() {
+		$this->status_data = $this->defaults['data'];
 	}
 
 	// ── Begin blocking_is_active accessor (DEC-012)
@@ -1908,6 +1921,7 @@ class Cookie_Notice {
 				delete_site_option( 'cookie_notice_blocking_push_pending' );
 				delete_site_option( 'cookie_notice_engine_seen' );
 				delete_site_option( 'cookie_notice_engine_changed' );
+				delete_site_option( 'cookie_notice_key_refused' );
 				// Network-scoped, so it needs its own delete: the per-site sweep below only
 				// reaches delete_transient(), and the network retry cooldown is written with
 				// set_site_transient(). Left behind, a reinstall inside the cooldown window
@@ -1952,6 +1966,7 @@ class Cookie_Notice {
 			delete_option( 'cookie_notice_blocking_push_pending' );
 			delete_option( 'cookie_notice_engine_seen' );
 			delete_option( 'cookie_notice_engine_changed' );
+			delete_option( 'cookie_notice_key_refused' );
 			delete_option( 'cookie_notice_version' );
 
 			// delete transients if any
@@ -2363,7 +2378,7 @@ class Cookie_Notice {
 	}
 
 	/**
-	 * Which row this screen's engine-changed notice is read from: the row the config pull
+	 * Which row this screen's engine-changed and reconnect notices are read from: the row the config pull
 	 * writes for the banner this admin manages (Cookie_Notice_Welcome_API::note_engine_change(),
 	 * the pull's scope). A single site, or a site on its own settings, reads its own row; the
 	 * Network Admin the network row, under Global Settings Override. A site the network manages
@@ -2376,6 +2391,78 @@ class Cookie_Notice {
 		$network = $this->is_network_admin();
 
 		return $network === $this->is_network_options() ? $network : null;
+	}
+
+	/**
+	 * Is this admin to be asked to sign in again? While the platform refuses the App ID and App
+	 * Secret Key stored for this screen's scope ( Cookie_Notice_Welcome_API::note_key_answer() ), and
+	 * the refused pair is still the stored one, so a late answer about an old key counts for nothing.
+	 *
+	 * The one check behind the notice and the sign-in screen it opens. Who: those the sign-in accepts
+	 * ( Cookie_Notice_Welcome_API::api_request() ), and only a network administrator for an app other
+	 * sites serve. Where: as the engine notice ( engine_notice_scope() ), so never a site the network
+	 * manages, which cannot sign in.
+	 *
+	 * @return bool
+	 */
+	public function reconnect_due() {
+		$network = $this->engine_notice_scope();
+
+		if ( $network === null || ! current_user_can( apply_filters( 'cn_manage_cookie_notice_cap', 'manage_options' ) ) )
+			return false;
+
+		$flag    = Cookie_Notice_Store::get( 'cookie_notice_key_refused', [], $network );
+		$app_id  = (string) $this->options['general']['app_id'];
+		$app_key = (string) $this->options['general']['app_key'];
+
+		if ( ! is_array( $flag ) || ! isset( $flag['app_id'], $flag['key_hash'] ) || $app_id === '' || $app_key === '' )
+			return false;
+
+		if ( $flag['app_id'] !== $app_id || $flag['key_hash'] !== hash( 'sha256', $app_key ) )
+			return false;
+
+		return ! $this->is_network_shared_app( $app_id ) || $this->can_write_at_scope( true );
+	}
+
+	/**
+	 * What the owner of a site whose key is refused is told, on the notice and on the consent-log
+	 * screens.
+	 *
+	 * @return string
+	 */
+	public function reconnect_message() {
+		return __( 'Reconnect your site. Your banner and consent records are safe. Sign in again to see consent logs and save settings from WordPress.', 'cookie-notice' );
+	}
+
+	/**
+	 * What the consent-log screens say when the key is refused. On a network, whoever gets no notice
+	 * here ( reconnect_due() ) cannot sign in either: they are told who can.
+	 *
+	 * @return string
+	 */
+	public function key_refused_message() {
+		if ( ! is_multisite() || $this->reconnect_due() )
+			return $this->reconnect_message();
+
+		return __( 'Your banner and consent records are safe, but this site must be reconnected to show consent logs. Please ask your network administrator (Super Admin) to sign in again from the Cookie Compliance screen.', 'cookie-notice' );
+	}
+
+	/**
+	 * The notice asking for that sign-in: every admin screen, in both interfaces, until the key works.
+	 * Its button opens the sign-in screen itself ( `cn_reconnect`: admin-welcome.js, App.jsx ).
+	 * `inline` for the reason display_engine_notice() gives.
+	 *
+	 * @return void
+	 */
+	public function display_reconnect_notice() {
+		if ( ! $this->reconnect_due() )
+			return;
+
+		echo '
+		<div class="notice notice-warning inline cn-reconnect-notice">
+			<p>' . esc_html( $this->reconnect_message() ) . '</p>
+			<p><a class="button button-primary" href="' . esc_url( add_query_arg( 'cn_reconnect', '1', cn_get_welcome_url() ) ) . '">' . esc_html__( 'Sign in', 'cookie-notice' ) . '</a></p>
+		</div>';
 	}
 
 	/**

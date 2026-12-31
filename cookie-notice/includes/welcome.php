@@ -99,7 +99,11 @@ class Cookie_Notice_Welcome {
 		// get main instance
 		$cn = Cookie_Notice();
 
-		if ( $cn->check_status( $cn->get_status() ) )
+		// a connected site has no welcome flow, only the sign-in the reconnect notice asks for
+		$connected = (bool) $cn->check_status( $cn->get_status() );
+		$reconnect = $cn->reconnect_due();
+
+		if ( $connected && ! $reconnect )
 			return;
 
 		// Legacy welcome scripts only load when ui_mode is explicitly set to legacy.
@@ -126,10 +130,14 @@ class Cookie_Notice_Welcome {
 		// prepare script data
 		$script_data = [
 			'ajaxURL'			=> admin_url( 'admin-ajax.php' ),
-			'network'			=> $network,
+			'network'			=> $network ? '1' : '',
 			'nonce'				=> wp_create_nonce( 'cookie-notice-welcome' ),
 			'cnNonce'			=> wp_create_nonce( 'cookie-notice-welcome' ),
-			'initModal'			=> Cookie_Notice_Store::get_transient( 'cn_show_welcome', $network ), // welcome modal
+			'initModal'			=> ! $reconnect && Cookie_Notice_Store::get_transient( 'cn_show_welcome', $network ), // welcome modal
+			'reconnect'			=> $reconnect && isset( $_GET['cn_reconnect'] ), // open the sign-in at once, dismissed before or not
+			'canInstall'		=> current_user_can( 'install_plugins' ), // may open every other screen (welcome_screen())
+			'settingsURL'		=> $network ? network_admin_url( 'admin.php?page=cookie-notice' ) : admin_url( 'admin.php?page=cookie-notice' ),
+			'openPortal'		=> esc_html__( 'Open Admin Portal', 'cookie-notice' ),
 			'error'				=> esc_html__( 'Unexpected error occurred. Please try again later.', 'cookie-notice' ),
 			'statusPassed'		=> esc_html__( 'Passed', 'cookie-notice' ),
 			'statusFailed'		=> esc_html__( 'Failed', 'cookie-notice' ),
@@ -144,7 +152,7 @@ class Cookie_Notice_Welcome {
 			'invalidFields'		=> esc_html__( 'Please fill all the required fields.', 'cookie-notice' ),
 			'paymentUnknown'	=> esc_html__( 'We could not confirm your upgrade with Cookie Compliance — the connection failed while we were waiting for an answer, so we do not know whether the payment went through. Please check your email for a receipt and contact support before trying again, so you are not charged twice.', 'cookie-notice' ),
 			'paymentNotSent'	=> esc_html__( 'Nothing was charged. Please reload the page, sign in again if asked, and try again.', 'cookie-notice' ),
-			'dismissed'			=> (bool) get_option( 'cookie_notice_welcome_dismissed', false )
+			'dismissed'			=> $connected || (bool) get_option( 'cookie_notice_welcome_dismissed', false )
 		];
 
 		// delete the show modal transient
@@ -254,6 +262,39 @@ class Cookie_Notice_Welcome {
 	}
 
 	/**
+	 * The question which of the account's apps this site is, hidden until the server asks it: on the
+	 * sign-in and the sign-up form alike ( admin-welcome.js cnLoginAppShow() ).
+	 *
+	 * @return string
+	 */
+	private function app_choice_form() {
+		return '
+										<form method="post" class="cn-form cn-login-app-form" action="" data-action="login_app" style="display:none" data-choose-message="' . esc_attr__( 'Choose one of your apps, or create a new app for this site.', 'cookie-notice' ) . '" data-choose-listed-message="' . esc_attr__( 'Choose one of your apps.', 'cookie-notice' ) . '" data-confirm-message="' . esc_attr__( 'Confirm that every site in the network will use this app.', 'cookie-notice' ) . '" data-current-label="' . esc_attr__( 'Connected now', 'cookie-notice' ) . '" data-new-label="' . esc_attr__( 'Create a new app for this site', 'cookie-notice' ) . '" data-free-label="' . esc_attr__( 'Free', 'cookie-notice' ) . '" data-paid-label="' . esc_attr__( 'Pro', 'cookie-notice' ) . '">
+											<div class="cn-form-feedback cn-hidden"></div>
+											<h3>' . esc_html__( 'Choose an app', 'cookie-notice' ) . '</h3>
+											<p class="cn-login-app-hint">' . sprintf( esc_html__( 'You are signed in. Which app on your account is %s?', 'cookie-notice' ), '<strong class="cn-app-site"></strong>' ) . '</p>
+											<div class="cn-login-app-missing" style="display:none">
+												<p>' . sprintf( esc_html__( 'This site uses the app %s, which is not on this account. Sign in with the account that has it to keep your banner and settings.', 'cookie-notice' ), '<strong class="cn-app-current"></strong>' ) . '</p>
+												<div class="cn-field cn-nav"><button type="button" class="cn-btn cn-login-app-back">' . esc_html__( 'Sign in with another account', 'cookie-notice' ) . '</button></div>
+												<p>' . esc_html__( 'Or use another app for this site:', 'cookie-notice' ) . '</p>
+											</div>
+											<div class="cn-login-app-list"></div>
+											<p class="cn-login-app-note" data-site-note="' . esc_attr__( 'This site will use that app\'s banner settings.', 'cookie-notice' ) . '" data-network-note="' . esc_attr__( 'Every site in the network will use that app\'s banner settings.', 'cookie-notice' ) . '"></p>
+											<div class="cn-login-app-network" style="display:none">
+												<p>' . esc_html__( 'This app will be used for every site in the network. Sites that have their own app now will use this one instead.', 'cookie-notice' ) . '</p>
+												<label><input type="checkbox" name="network_confirm" value="1"> ' . esc_html__( 'Use this app for every site in the network', 'cookie-notice' ) . '</label>
+											</div>
+											<input type="hidden" name="cn_nonce" value="' . esc_attr( wp_create_nonce( 'cn_api_login_app' ) ) . '" />
+											<div class="cn-field cn-field-submit cn-nav">
+												<button type="submit" class="cn-btn cn-screen-button" tabindex="4"><span class="cn-spinner"></span>' . esc_html__( 'Continue', 'cookie-notice' ) . '</button>
+											</div>
+											<p class="cn-login-code-links">
+												<a href="#" class="cn-login-app-back">' . esc_html__( 'Back', 'cookie-notice' ) . '</a>
+											</p>
+										</form>';
+	}
+
+	/**
 	 * Render welcome screen sidebar step.
 	 *
 	 * @param int|string $screen
@@ -261,11 +302,8 @@ class Cookie_Notice_Welcome {
 	 * @return string|void
 	 */
 	public function welcome_screen( $screen, $echo = true ) {
-		if ( ! current_user_can( 'install_plugins' ) )
-			wp_die( __( 'You do not have permission to access this page.', 'cookie-notice' ) );
-
 		$sidebars = [ 'about', 'login', 'register', 'configure', 'success' ];
-		$steps = [ 1, 2, 3, 4 ];
+		$steps = [ 1, 2, 3, 4, 'reconnect' ];
 		$screens = array_merge( $sidebars, $steps );
 
 		if ( ! empty( $screen ) ) {
@@ -292,15 +330,36 @@ class Cookie_Notice_Welcome {
 		if ( empty( $screen ) )
 			wp_die( __( 'You do not have permission to access this page.', 'cookie-notice' ) );
 
+		// The sign-in is also open to whoever the reconnect notice asks for it; no other screen is. A
+		// network administrator is named apart: the window's own request does not say it comes from the
+		// Network Admin, and nobody has install_plugins where plugin files are locked.
+		if ( ! current_user_can( 'install_plugins' ) && ! ( in_array( $screen, [ 'reconnect', 'login' ], true ) && ( Cookie_Notice()->reconnect_due() || Cookie_Notice()->can_write_at_scope( true ) ) ) )
+			wp_die( __( 'You do not have permission to access this page.', 'cookie-notice' ) );
+
 		if ( wp_doing_ajax() && ! check_ajax_referer( 'cookie-notice-welcome', 'nonce' ) )
 			wp_die( __( 'You do not have permission to access this page.', 'cookie-notice' ) );
 
 		// step screens
-		if ( in_array( $screen, $steps ) ) {
+		if ( in_array( $screen, $steps, true ) ) {
 			$html = '
 			<div class="wrap full-width-layout cn-welcome-wrap cn-welcome-step-' . esc_attr( $screen ) . ' has-loader">';
 
-			if ( $screen == 1 ) {
+			// the reconnect notice's sign-in: the login sidebar in a window of its own
+			if ( $screen === 'reconnect' ) {
+				$html .= $this->welcome_screen( 'login', false );
+
+				$html .= '
+				<div class="cn-content cn-sidebar-visible">
+					<div class="cn-inner">
+						<div class="cn-content-full">
+							<h1><b>Cookie Compliance</b></h1>
+							<div class="cn-lead">
+								<p>' . esc_html( Cookie_Notice()->reconnect_message() ) . '</p>
+							</div>
+						</div>
+					</div>
+				</div>';
+			} elseif ( $screen === 1 ) {
 				$html .= $this->welcome_screen( 'about', false );
 
 				$html .= '
@@ -328,14 +387,14 @@ class Cookie_Notice_Welcome {
 						</div>
 					</div>
 				</div>';
-			} elseif ( $screen == 2 ) {
+			} elseif ( $screen === 2 ) {
 				$html .= $this->welcome_screen( 'configure', false );
 
 				$html .= '
 				<div id="cn_upgrade_iframe" class="cn-content cn-sidebar-visible has-loader cn-loading"><span class="cn-spinner"></span>
 					<iframe id="cn_iframe_id" src="' . esc_url( home_url( '/?cn_preview_mode=1' ) ) . '"></iframe>
 				</div>';
-			} elseif ( $screen == 3 ) {
+			} elseif ( $screen === 3 ) {
 				$html .= $this->welcome_screen( 'register', false );
 
 				$html .= '
@@ -419,7 +478,7 @@ class Cookie_Notice_Welcome {
 						</div>
 					</div>
 				</div>';
-			} elseif ( $screen == 4 ) {
+			} elseif ( $screen === 4 ) {
 				$html .= $this->welcome_screen( 'success', false );
 
 				// get main instance
@@ -643,7 +702,7 @@ class Cookie_Notice_Welcome {
 				$html .= wp_nonce_field( 'cn_api_register', 'cn_nonce', true, false );
 
 				$html .= '
-										</form>
+										</form>' . $this->app_choice_form() . '
 										<p>' . esc_html__( 'Already have an account?', 'cookie-notice' ) . ' <a href="#" class="cn-screen-button" data-screen="login">' . esc_html__( 'Sign in', 'cookie-notice' ). '</a></p>
 									</div>
 								</div>';
@@ -731,7 +790,8 @@ class Cookie_Notice_Welcome {
 											</div>
 											<div class="cn-field cn-field-submit cn-nav">
 												<button type="submit" class="cn-btn cn-screen-button" tabindex="4" ' . /* data-screen="4" */ '><span class="cn-spinner"></span>' . esc_html__( 'Sign in', 'cookie-notice' ) . '</button>
-											</div>';
+											</div>
+											<p class="cn-login-code-links"><a href="' . esc_url( Cookie_Notice()->get_url( 'host', '/#/reset-password' ) ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Forgot password?', 'cookie-notice' ) . '</a></p>';
 
 				// get site language
 				$locale = get_locale();
@@ -769,22 +829,8 @@ class Cookie_Notice_Welcome {
 												<a href="#" class="cn-login-code-method" data-method="backup" style="display:none">' . esc_html__( 'Use a backup code', 'cookie-notice' ) . '</a>
 												<a href="#" class="cn-login-code-back">' . esc_html__( 'Back', 'cookie-notice' ) . '</a>
 											</p>
-										</form>
-										<form method="post" class="cn-form cn-login-app-form" action="" data-action="login_app" style="display:none" data-choose-message="' . esc_attr__( 'Choose one of your apps, or create a new app for this site.', 'cookie-notice' ) . '" data-current-label="' . esc_attr__( 'Connected now', 'cookie-notice' ) . '" data-new-label="' . esc_attr__( 'Create a new app for this site', 'cookie-notice' ) . '">
-											<div class="cn-form-feedback cn-hidden"></div>
-											<h3>' . esc_html__( 'Choose an app', 'cookie-notice' ) . '</h3>
-											<p class="cn-login-app-hint">' . sprintf( esc_html__( 'None of your apps is for %s. Choose the app this site should use.', 'cookie-notice' ), '<strong class="cn-app-site"></strong>' ) . '</p>
-											<div class="cn-login-app-list"></div>
-											<p class="cn-login-app-note">' . esc_html__( 'This site will use that app\'s banner settings.', 'cookie-notice' ) . '</p>
-											<input type="hidden" name="cn_nonce" value="' . esc_attr( wp_create_nonce( 'cn_api_login_app' ) ) . '" />
-											<div class="cn-field cn-field-submit cn-nav">
-												<button type="submit" class="cn-btn cn-screen-button" tabindex="4"><span class="cn-spinner"></span>' . esc_html__( 'Continue', 'cookie-notice' ) . '</button>
-											</div>
-											<p class="cn-login-code-links">
-												<a href="#" class="cn-login-app-back">' . esc_html__( 'Back', 'cookie-notice' ) . '</a>
-											</p>
-										</form>
-										<p>' . esc_html__( 'Don\'t have an account yet?', 'cookie-notice' ) . ' <a href="#" class="cn-screen-button" data-screen="register">' . esc_html__( 'Sign up', 'cookie-notice' ) . '</a></p>
+										</form>' . $this->app_choice_form() . ( current_user_can( 'install_plugins' ) ? '
+										<p>' . esc_html__( 'Don\'t have an account yet?', 'cookie-notice' ) . ' <a href="#" class="cn-screen-button" data-screen="register">' . esc_html__( 'Sign up', 'cookie-notice' ) . '</a></p>' : '' ) . '
 									</div>
 								</div>
 								<div id="cn-accordion-billing" class="cn-accordion-item cn-form-container cn-collapsed cn-disabled" tabindex="-1">

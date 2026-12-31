@@ -418,6 +418,11 @@
 				} );
 			}
 
+			// why the log is not there: a refused key says what to do, anything else the general message
+			let consentLogsError = function( result ) {
+				return cnArgs.reconnectMessages.indexOf( result.data ) !== -1 ? $( '<p class="description"></p>' ).text( result.data ) : cnArgs.consentLogsError;
+			};
+
 			if ( cnArgs.settingsSection === 'cookie' ) {
 				// consent logs
 				$( '.cn-consent-log-item input[type="checkbox"]' ).on( 'change', function() {
@@ -480,7 +485,7 @@
 									$( trDetailsIdHash ).data( 'status', 0 );
 
 									// display error
-									trDetailsDataEl.find( '.spinner' ).replaceWith( cnArgs.consentLogsError );
+									trDetailsDataEl.find( '.spinner' ).replaceWith( consentLogsError( result ) );
 								}
 							} ).fail( function( result ) {
 								// set failed status
@@ -520,7 +525,7 @@
 						handleListTablePagination( container, 20 );
 					} else {
 						// display error
-						container.find( '.spinner' ).replaceWith( cnArgs.consentLogsError );
+						container.find( '.spinner' ).replaceWith( consentLogsError( result ) );
 					}
 				} ).fail( function() {
 					// display error

@@ -39,6 +39,12 @@ class Cookie_Notice_Welcome_API {
 	const LOGIN_NEW_APP = '__new__';
 
 	/**
+	 * The stored App Secret Key the platform refused: [ 'app_id' => …, 'key_hash' => … ]. Absent while
+	 * the key works. In the scope of the credentials. See note_key_answer().
+	 */
+	const KEY_REFUSED = 'cookie_notice_key_refused';
+
+	/**
 	 * The privacy policy address this plugin last wrote to the banner from the settings save,
 	 * with the app it went to: [ 'app_id' => …, 'url' => … ]. Scoped like the app's other cached
 	 * rows (is_network_options()). See privacy_policy_url_push().
@@ -156,7 +162,6 @@ class Cookie_Notice_Welcome_API {
 
 		// get site language
 		$locale = get_locale();
-		$locale_code = explode( '_', $locale );
 
 		// check network
 		$network = $cn->is_network_admin();
@@ -520,7 +525,12 @@ class Cookie_Notice_Welcome_API {
 
 					// The platform stopped before it called the gateway: certain, so not 'unknown'.
 					if ( $error !== '' && isset( $subscription->i18n_msg ) && $subscription->i18n_msg === 'payment_not_started' ) {
-						$response = [ 'error' => $error, 'outcome' => 'refused' ];
+						// This site has its plan already and only this page shows an old one: take it over.
+						// No second try is right, so payment stays locked until the reload shows the plan.
+						if ( isset( $subscription->reason ) && $subscription->reason === 'already_paid' && $this->pull_paid_plan( $app_id ) )
+							$response = [ 'error' => __( 'This website already has a paid plan. Nothing was charged now. Reload this page to see it.', 'cookie-notice' ), 'outcome' => 'unknown' ];
+						else
+							$response = [ 'error' => $error, 'outcome' => 'refused' ];
 						break;
 					}
 
@@ -694,242 +704,8 @@ class Cookie_Notice_Welcome_API {
 				else
 					set_transient( 'cookie_notice_app_token', $response->data, DAY_IN_SECONDS );
 
-				// multisite?
-				if ( is_multisite() ) {
-					switch_to_blog( 1 );
-					$site_title = get_bloginfo( 'name' );
-					$site_url = network_site_url();
-					$site_description = get_bloginfo( 'description' );
-					restore_current_blog();
-				} else {
-					$site_title = get_bloginfo( 'name' );
-					$site_url = get_home_url();
-					$site_description = get_bloginfo( 'description' );
-				}
-
-				// create new app, no need to check existing
-				$params = [
-					'DomainName'	=> $site_title,
-					'DomainUrl'		=> $site_url
-				];
-
-				if ( ! empty( $site_description ) )
-					$params['DomainDescription'] = $site_description;
-
-				$response = $this->request( 'app_create', $params );
-
-				// ── Begin register created-here flag ─────────────────────────────
-				// DEC-022: only an app THIS request created starts on the New engine. Read off
-				// the RAW create response, before the reuse branch below swaps an existing app
-				// into $response as though it had just been created — switching that one would
-				// move a live site's engine without its owner asking. The AppID is carried, not
-				// re-read later, so the switch can only ever name the app created here.
-				$created_app_id = is_object( $response ) && empty( $response->error ) && empty( $response->message ) && ! empty( $response->data->AppID ) ? (string) $response->data->AppID : '';
-				// ── End register created-here flag ───────────────────────────────
-
-				// If domain already registered, fetch existing app via list_apps and reuse it.
-				if ( ! empty( $response->i18n_msg ) && $response->i18n_msg === 'domain_url_already_exist' ) {
-					$list_response = $this->request( 'list_apps' );
-
-					$existing_app = null;
-					$site_normalized = strtolower( preg_replace( '/^www\./', '', trim( str_replace( [ 'http://', 'https://' ], '', $site_url ), '/' ) ) );
-
-					if ( ! empty( $list_response->data ) && is_array( $list_response->data ) ) {
-						foreach ( $list_response->data as $app ) {
-							$app_normalized = strtolower( preg_replace( '/^www\./', '', trim( str_replace( [ 'http://', 'https://' ], '', $app->DomainUrl ?? '' ), '/' ) ) );
-							if ( $app_normalized === $site_normalized ) {
-								$existing_app = $app;
-								break;
-							}
-						}
-
-						// A site in a subfolder is stored by its host alone: the same match, and the
-						// same refusals, as sign-in ( find_app_on_site_host() ).
-						if ( ! $existing_app )
-							$existing_app = $this->find_app_on_site_host( $list_response->data, $site_url );
-					}
-
-					if ( ! empty( $existing_app->AppID ) && ! empty( $existing_app->SecretKey ) ) {
-						$response = (object) [ 'data' => $existing_app ];
-					} else {
-						$response->error = $response->message;
-						break;
-					}
-				}
-
-				// errors?
-				if ( ! empty( $response->error ) || ( ! empty( $response->message ) && empty( $response->data ) ) ) {
-					if ( empty( $response->error ) ) $response->error = $response->message;
-					break;
-				}
-
-				// data in response?
-				if ( empty( $response->data->AppID ) || empty( $response->data->SecretKey ) ) {
-					$response = [ 'error' => esc_html__( 'Unexpected error occurred. Please try again later.', 'cookie-notice' ) ];
-					break;
-				} else {
-					$app_id = $response->data->AppID;
-					$secret_key = $response->data->SecretKey;
-				}
-
-				// DEC-022: a brand-new app starts on the New engine. Before the credentials below
-				// are stored and before the first publish, so every config pull of this app —
-				// the first one included — already reads the New engine. Never fails signup.
-				if ( $created_app_id !== '' )
-					$this->start_new_app_on_v2( $created_app_id );
-
-				// update options: app id and secret key. In memory first: request() signs the
-				// calls below with $cn->options['general']'s credentials. Stored as these keys
-				// only, over a fresh read of the row (update_general_option_keys()).
-				$credentials = [ 'app_id' => $app_id, 'app_key' => $secret_key ] + ( $network ? [ 'global_override' => true ] : [] );
-
-				$cn->options['general'] = wp_parse_args( $credentials, $cn->options['general'] );
-
-				$cn->update_general_option_keys( $credentials, $network );
-
-				// get options
-				if ( $network )
-					$app_config = get_site_transient( 'cookie_notice_app_quick_config' );
-				else
-					$app_config = get_transient( 'cookie_notice_app_quick_config' );
-
-				// create quick config
-				$params = ! empty( $app_config ) && is_array( $app_config ) ? $app_config : [];
-
-				// cast to objects
-				if ( $params ) {
-					$new_params = [];
-
-					foreach ( $params as $key => $array ) {
-						$object = new stdClass();
-
-						foreach ( $array as $subkey => $value ) {
-							$new_params[$key] = $object;
-							$new_params[$key]->{$subkey} = $value;
-						}
-					}
-
-					$params = $new_params;
-				}
-
-				$params['AppID'] = $app_id;
-
-				// @todo When mutliple default languages are supported
-				$params['DefaultLanguage'] = 'en';
-
-				if ( ! array_key_exists( 'text', $params ) )
-					$params['text'] = new stdClass();
-
-				// The new app's privacy policy link: WordPress's privacy policy page, never an
-				// empty value (no key at all when WordPress has none).
-				$privacy_policy_url = (string) get_privacy_policy_url();
-
-				if ( $privacy_policy_url !== '' )
-					$params['text']->privacyPolicyUrl = $privacy_policy_url;
-
-				// add translations if needed
-				if ( $locale_code[0] !== 'en' )
-					$params['Languages'] = [ $locale_code[0] ];
-
-				$response = $this->request( 'quick_config', $this->with_base_posture( $params ) );
-				$status_data = $cn->defaults['data'];
-
-				// ── Begin register unreachable guard ─────────────────────────────
-				// The same array-vs-object discriminator the login path carries, on the
-				// sibling flow. The consequence here is milder and worth stating plainly
-				// rather than overstating: unlike login, register does NOT fall through
-				// to a success return — the error array survives to wp_json_encode() at
-				// the end of this handler, so the customer is told something failed.
-				// What the guard buys is that the two failure kinds stop being told
-				// apart by accident, and that PHP 8 stops emitting "attempt to read
-				// property on array" on every blip. Registration writes over a row that
-				// predates any connection, so there is no healthy status to clobber.
-				if ( ! is_object( $response ) ) {
-					$response = (object) [
-						'error' => __( 'We could not reach Cookie Compliance to finish setting up this site. Please try again.', 'cookie-notice' )
-					];
-					break;
-				}
-				// ── End register unreachable guard ───────────────────────────────
-
-				if ( $response->status === 200 ) {
-					// notify publish app
-					$params = [
-						'AppID'	=> $app_id
-					];
-
-					$response = $this->request( 'notify_app', $params );
-
-					// ── Begin register notify_app guard ──────────────────────
-					// Its own request, so its own guard — quick_config succeeding
-					// says nothing about this one reaching the platform, and this
-					// is the branch that writes status='active'.
-					if ( ! is_object( $response ) ) {
-						$response = (object) [
-							'error' => __( 'We could not reach Cookie Compliance to activate this site. Please try again.', 'cookie-notice' )
-						];
-						break;
-					}
-					// ── End register notify_app guard ────────────────────────
-
-					if ( $response->status === 200 ) {
-						// Success: the App ID just stored (public, in every page's widget
-						// script), for React's payment step. Never app_key or any secret.
-						// app_created: this request created that app, so its laws are the platform's
-						// default and React's setup also ticks the site language's.
-						$response = (object) [ 'app_id' => (string) $credentials['app_id'], 'app_created' => $created_app_id !== '' ];
-						$status_data['status'] = 'active';
-						$status_data['activation_datetime'] = time();
-
-						// update app status
-						if ( $network )
-							update_site_option( 'cookie_notice_status', $status_data );
-						else
-							update_option( 'cookie_notice_status', $status_data );
-
-						// Auto-populate tracker/blocking config from Designer API (#2130).
-						$this->get_app_config( $app_id, true, true );
-					} else {
-						$status_data['status'] = 'pending';
-
-						// update app status
-						if ( $network )
-							update_site_option( 'cookie_notice_status', $status_data );
-						else
-							update_option( 'cookie_notice_status', $status_data );
-
-						// errors?
-						if ( ! empty( $response->error ) )
-							break;
-
-						// errors?
-						if ( ! empty( $response->message ) ) {
-							$response->error = $response->message;
-							break;
-						}
-					}
-				} else {
-					$status_data['status'] = 'pending';
-
-					// update app status
-					if ( $network )
-						update_site_option( 'cookie_notice_status', $status_data );
-					else
-						update_option( 'cookie_notice_status', $status_data );
-
-					// errors?
-					if ( ! empty( $response->error ) ) {
-						$response->error = $response->error;
-						break;
-					}
-
-					// errors?
-					if ( ! empty( $response->message ) ) {
-						$response->error = $response->message;
-						break;
-					}
-				}
-
+				// From here on a sign-up is a sign-in: the same app question, the same proof before a save.
+				$response = $this->finish_login( $network );
 				break;
 
 			case 'login':
@@ -1010,7 +786,7 @@ class Cookie_Notice_Welcome_API {
 				$response = $this->login_code_resend( $network );
 				break;
 
-			// The owner's choice of app, when the account has apps and none of them is this site's.
+			// The owner's choice of app for this site.
 			// Its own nonce ( special action ). Everything it does is in login_app().
 			case 'login_app':
 				$response = $this->login_app( $network );
@@ -1646,6 +1422,24 @@ class Cookie_Notice_Welcome_API {
 	}
 
 	/**
+	 * Store what the platform has for this app now, its plan included.
+	 *
+	 * Read first and applied only when it is a published config: an error in a pull takes the banner
+	 * of a connected site down. A short wait: the customer is waiting for an answer we already have.
+	 *
+	 * @param string $app_id The app.
+	 * @return bool Whether this site now has a paid plan.
+	 */
+	private function pull_paid_plan( $app_id ) {
+		if ( ! is_object( $this->published_banner_config( $app_id, $reply, [ 'timeout' => 5 ] ) ) || ! isset( $reply->data->BannerConfigJSON ) || ! is_object( $reply->data->BannerConfigJSON ) )
+			return false;
+
+		$status = $this->get_app_config( $app_id, true, true, $reply );
+
+		return is_array( $status ) && isset( $status['subscription'] ) && $status['subscription'] === 'pro';
+	}
+
+	/**
 	 * What to tell the customer when the platform refused a card, or null when the reply is
 	 * not a refusal it explained (a success, no answer, any other error).
 	 *
@@ -1667,7 +1461,8 @@ class Cookie_Notice_Welcome_API {
 	 * - 'verify_email', 'refused' (the gate sets it too, for 'payment_not_started'): nothing was
 	 *   charged. The next try is an ordinary one.
 	 * - 'unknown' (set by the create_subscription success gate, never here): it may have been
-	 *   charged. Payment stays locked until the page is reloaded.
+	 *   charged. Payment stays locked until the page is reloaded. The gate also sends it for a site
+	 *   that has its plan already, once that plan is stored here.
 	 * - none: it stopped before the call that charges, so the customer may try again.
 	 *
 	 * @param mixed $result The decoded reply from request().
@@ -2052,27 +1847,31 @@ class Cookie_Notice_Welcome_API {
 	/**
 	 * Ask the owner which app this site should use.
 	 *
-	 * Reached when the account has apps, none is on this site's host, and so nothing may be assumed.
-	 * What is kept ( the same per-user record the code step uses, in its `app` stage ): the AppIDs
-	 * that were offered, the account the session token belongs to, and when. What the browser is
-	 * sent is each app's id, name and domain and nothing else — no SecretKey, no SubscriptionID, no
-	 * token; the key is read again, from the account, when the choice comes back ( login_app() ).
-	 * `current_app_id` is the AppID this site is connected to now ( the admin already holds it ),
-	 * only so the screen can mark it.
+	 * Reached on every sign-in of an account that has an app, also when one of them is on this
+	 * site's address, and whenever the stored app is not one of them ( finish_login() ). What is
+	 * kept ( the same per-user record the code step uses, in its `app` stage ): the AppIDs that were
+	 * offered, whether a new app was, the stored AppID the question was asked about, the account the
+	 * session token belongs to, and when. What the browser is sent is each app's id, name, domain and
+	 * whether it is on a paid plan, and nothing else — no SecretKey, no SubscriptionID, no token; the
+	 * key is read again, from the account, when the choice comes back ( login_app() ).
 	 *
-	 * @param array $apps     The account's apps ( the app list's rows ).
-	 * @param string $site_url This site's home URL.
-	 * @param bool  $network  Network scope.
-	 * @return array|null The reply for the browser; null when no row names an app ( nothing to choose ).
+	 * `selected` is only the option the screen starts on: the stored app, else the single app on this
+	 * site's address. `current_missing`: the stored app is not on this account, so nothing starts
+	 * selected. `network_confirm`: the choice will move every site of the network to one app, which
+	 * needs its own confirmation.
+	 *
+	 * @param array  $apps      The account's apps ( usable rows of the app list ); may be empty.
+	 * @param array  $matches   Those of $apps on this site's address ( apps_for_site() ).
+	 * @param string $site_url  This site's home URL.
+	 * @param string $stored_id The AppID stored in this scope ('' for none).
+	 * @param bool   $network   Network scope.
+	 * @return array The reply for the browser.
 	 */
-	private function begin_app_choice( array $apps, $site_url, $network ) {
+	private function begin_app_choice( array $apps, array $matches, $site_url, $stored_id, $network ) {
 		$choices = [];
 		$ids     = [];
 
 		foreach ( $apps as $app ) {
-			if ( ! is_object( $app ) || ! isset( $app->AppID ) || ! is_scalar( $app->AppID ) || (string) $app->AppID === '' )
-				continue;
-
 			$domain = isset( $app->DomainUrl ) && is_string( $app->DomainUrl ) ? $app->DomainUrl : '';
 			$name   = isset( $app->DomainName ) && is_string( $app->DomainName ) && trim( $app->DomainName ) !== '' ? $app->DomainName : $domain;
 
@@ -2080,12 +1879,10 @@ class Cookie_Notice_Welcome_API {
 			$choices[] = [
 				'id'     => (string) $app->AppID,
 				'name'   => sanitize_text_field( $name ),
-				'domain' => sanitize_text_field( $domain )
+				'domain' => sanitize_text_field( $domain ),
+				'paid'   => $this->app_plan_is_paid( $app )
 			];
 		}
-
-		if ( ! $choices )
-			return null;
 
 		// Bound to the account that signed in: the stored token is shared by every administrator, so
 		// another sign-in in between must not let this choice be used against it.
@@ -2094,23 +1891,42 @@ class Cookie_Notice_Welcome_API {
 		if ( $identity === '' )
 			return [ 'error' => esc_html__( 'Unexpected error occurred. Please try again later.', 'cookie-notice' ) ];
 
+		$missing  = $stored_id !== '' && ! in_array( $stored_id, $ids, true );
+		$confirm  = $network && ! Cookie_Notice()->is_network_options();
+		$selected = '';
+
+		if ( ! $missing ) {
+			if ( $stored_id !== '' )
+				$selected = $stored_id;
+			elseif ( count( $matches ) === 1 )
+				$selected = (string) $matches[0]->AppID;
+		}
+
 		Cookie_Notice_Store::set_transient(
 			$this->login_pending_key(),
 			[
-				'stage'     => 'app',
-				'app_ids'   => $ids,
-				'identity'  => $identity,
-				'issued_at' => time()
+				'stage'           => 'app',
+				'app_ids'         => $ids,
+				'can_create'      => ! $matches,
+				'asked_app_id'    => $stored_id,
+				'network_confirm' => $confirm,
+				'identity'        => $identity,
+				'issued_at'       => time()
 			],
 			self::LOGIN_PENDING_TTL,
 			$network
 		);
 
 		return [
-			'choose_app'     => true,
-			'apps'           => $choices,
-			'site_domain'    => sanitize_text_field( trim( preg_replace( '#^https?://#i', '', (string) $site_url ), '/' ) ),
-			'current_app_id' => (string) Cookie_Notice()->options['general']['app_id']
+			'choose_app'      => true,
+			'apps'            => $choices,
+			'site_domain'     => sanitize_text_field( trim( preg_replace( '#^https?://#i', '', (string) $site_url ), '/' ) ),
+			'current_app_id'  => $stored_id,
+			'selected'        => $selected,
+			'can_create'      => ! $matches,
+			'current_missing' => $missing,
+			'network_confirm' => $confirm,
+			'network'         => $network
 		];
 	}
 
@@ -2120,11 +1936,16 @@ class Cookie_Notice_Welcome_API {
 	 * Each step is a security property:
 	 *  - a pending record in the `app` stage must exist and be fresh; a `code` one is not read as this
 	 *    one ( and is left as it is );
-	 *  - the choice must be one of the AppIDs that record holds, or the new-app marker — nothing the
-	 *    browser sends is an app on its own;
+	 *  - the choice must be one of the AppIDs that record holds, or the new-app marker while the
+	 *    question offered one — nothing the browser sends is an app on its own;
+	 *  - a choice that moves every site of the network to one app needs its confirmation. Both of these
+	 *    are checked before the record is used up, so a missed tick only asks for the tick
+	 *    ( `choose_again`: the question is still open );
 	 *  - the session token must still be the one of the account the record was made for;
 	 *  - the record is used up ( deleted ) under the account's lock, so a second request with the same
 	 *    choice finds nothing — one new app, not two — and before the sign-in goes on;
+	 *  - the site must still be what the question was about: another app stored meanwhile, or the shared
+	 *    network settings switched off, is a new question;
 	 *  - the app's row and SecretKey are read from the account again ( finish_login() ), and a row that
 	 *    is not there ends the sign-in.
 	 *
@@ -2132,6 +1953,7 @@ class Cookie_Notice_Welcome_API {
 	 * @return object|array
 	 */
 	private function login_app( $network ) {
+		$cn      = Cookie_Notice();
 		$pending = $this->login_pending( $network );
 
 		if ( ! $this->app_choice_readable( $pending ) )
@@ -2139,19 +1961,24 @@ class Cookie_Notice_Welcome_API {
 
 		$choice = isset( $_POST['app_id'] ) && is_string( $_POST['app_id'] ) ? wp_unslash( $_POST['app_id'] ) : '';
 
-		if ( $choice !== self::LOGIN_NEW_APP && ( $choice === '' || ! in_array( $choice, $pending['app_ids'], true ) ) )
-			return [ 'error' => esc_html__( 'Choose one of your apps, or create a new app for this site.', 'cookie-notice' ) ];
+		if ( ! $this->app_choice_offered( $choice, $pending ) )
+			return [ 'error' => $pending['can_create'] ? esc_html__( 'Choose one of your apps, or create a new app for this site.', 'cookie-notice' ) : esc_html__( 'Choose one of your apps.', 'cookie-notice' ), 'choose_again' => true ];
+
+		$confirmed = ! empty( $_POST['network_confirm'] );
+
+		if ( $pending['network_confirm'] && ! $confirmed )
+			return [ 'error' => esc_html__( 'Confirm that every site in the network will use this app.', 'cookie-notice' ), 'choose_again' => true ];
 
 		$lock = $this->acquire_login_lock( $pending['identity'], $network );
 
 		if ( ! $lock )
-			return [ 'error' => esc_html__( 'Another sign-in step is in progress. Wait a moment and try again.', 'cookie-notice' ) ];
+			return [ 'error' => esc_html__( 'Another sign-in step is in progress. Wait a moment and try again.', 'cookie-notice' ), 'choose_again' => true ];
 
 		try {
 			// Read again now that nothing else can write: a parallel request may have used it up.
 			$pending = $this->login_pending( $network );
 
-			if ( ! $this->app_choice_readable( $pending ) || ( $choice !== self::LOGIN_NEW_APP && ! in_array( $choice, $pending['app_ids'], true ) ) )
+			if ( ! $this->app_choice_readable( $pending ) || ! $this->app_choice_offered( $choice, $pending ) )
 				return $this->login_expired();
 
 			$token = Cookie_Notice_Store::get_transient( 'cookie_notice_app_token', $network );
@@ -2165,7 +1992,21 @@ class Cookie_Notice_Welcome_API {
 			$this->release_login_lock( $lock, $network );
 		}
 
-		return $this->finish_login( $network, $choice );
+		if ( $pending['asked_app_id'] !== (string) $cn->options['general']['app_id'] || ( $network && ! $confirmed && ! $cn->is_network_options() ) )
+			return $this->finish_login( $network );
+
+		return $this->finish_login( $network, $choice, $network && $confirmed );
+	}
+
+	/**
+	 * Whether $choice is one of the answers the question offered.
+	 *
+	 * @param string $choice  An AppID, or LOGIN_NEW_APP.
+	 * @param array  $pending A readable record ( app_choice_readable() ).
+	 * @return bool
+	 */
+	private function app_choice_offered( $choice, array $pending ) {
+		return $choice === self::LOGIN_NEW_APP ? $pending['can_create'] : in_array( $choice, $pending['app_ids'], true );
 	}
 
 	/**
@@ -2177,7 +2018,7 @@ class Cookie_Notice_Welcome_API {
 	private function app_choice_readable( $pending ) {
 		return is_array( $pending )
 			&& $pending['stage'] === 'app'
-			&& isset( $pending['app_ids'] ) && is_array( $pending['app_ids'] )
+			&& isset( $pending['app_ids'], $pending['can_create'], $pending['asked_app_id'], $pending['network_confirm'] ) && is_array( $pending['app_ids'] )
 			&& isset( $pending['identity'] ) && is_string( $pending['identity'] ) && $pending['identity'] !== '';
 	}
 
@@ -2395,50 +2236,45 @@ class Cookie_Notice_Welcome_API {
 	}
 
 	/**
-	 * Everything a sign-in does once it holds a FULL session token: find or create this site's app,
-	 * read its plan, store the credentials, publish, pull the configuration.
+	 * Everything a sign-in does once it holds a FULL session token: settle which app this site uses,
+	 * then connect it.
 	 *
-	 * Shared by every way of getting that token: the password sign-in ( 'login' ) and the
-	 * second-step code ( 'login_code' ). It starts from the stored token — request() reads it —
-	 * so it must only be called once that token has been stored, and the caller has already ruled
-	 * out a partial one. The sign-in's own steps are all in here ( the account's app list, the
-	 * match on this site, app/add, the New-engine switch, the plan, the status row ), so a later
-	 * entry point reuses them as they are rather than copying them.
+	 * Shared by every way of getting that token: the sign-up ( 'register' ), the password sign-in
+	 * ( 'login' ), the second-step code ( 'login_code' ) and the owner's answer ( 'login_app', with
+	 * $pick ). It starts from the stored token — request() reads it — so it must only be called once
+	 * that token has been stored, and the caller has already ruled out a partial one.
 	 *
-	 * Where the old inline tail stopped with `break`, this returns: the value is what api_request()
-	 * sends to the browser, an error object or array on a stop, and on success the
-	 * { subscriptions, fresh_nonce, app_has_subscription, app_id, app_created } object ( app_created:
-	 * true only when this request created the app ).
+	 * NEVER SILENT. An account with an app is always asked, also when one is on this site's address; so
+	 * is a site whose stored app is not on the account, and a network connect that would move every
+	 * site to one app. Only an account with no app, on a site with none stored, gets a new one unasked.
 	 *
-	 * It is also where the owner is asked which app to use, when the account has apps and none is this
-	 * site's ( begin_app_choice() ); 'login_app' comes back here with $pick, the app they chose.
+	 * NEVER HALF CONNECTED ( L-117 ). There are two ways to save, and no third:
+	 *  - the app this site is connected to already: only its key is replaced ( reconnect_app() );
+	 *  - any other choice: the app is proven to serve a banner first, and only then stored
+	 *    ( connect_app() ). A failure at any step before that writes nothing at all, so a connected
+	 *    site stays connected to the app it has.
 	 *
-	 * @param bool   $network Network scope, as api_request() resolved it.
-	 * @param string $pick    '' for a sign-in ( match this site, or ask ); an AppID the owner chose from
-	 *                        the account's apps; or LOGIN_NEW_APP for a new app for this site.
-	 * @return object|array
+	 * @param bool   $network           Network scope, as api_request() resolved it.
+	 * @param string $pick              '' for a sign-in or sign-up; an AppID the owner chose from the
+	 *                                  account's apps; or LOGIN_NEW_APP for a new app for this site.
+	 * @param bool   $network_confirmed The owner confirmed that every site of the network will use it.
+	 * @return object|array What api_request() sends to the browser: an error, the app question, or
+	 *                      sign_in_reply().
 	 */
-	private function finish_login( $network, $pick = '' ) {
-		$cn          = Cookie_Notice();
-		$locale_code = explode( '_', get_locale() );
+	private function finish_login( $network, $pick = '', $network_confirmed = false ) {
+		$cn = Cookie_Notice();
 
-		// get apps and check if one for the current domain already exists
 		$response = $this->request( 'list_apps', [] );
 
 		// ── Begin list_apps unreachable guard ────────────────────────────
 		// request() returns an ARRAY, ['error' => …], for a WP transport error
 		// AND for any text/html body — a 502, a Cloudflare page, a WAF block. On
-		// an array every property read below is NULL, so BOTH error checks pass
-		// and the apps loop finds nothing. $app_exists stays false, and the very
-		// next step reads that as "this domain has no app yet" and calls
-		// app_create — registering a SECOND application on the customer's account
-		// for a domain that already has one, off a transient blip. That is an
-		// external, non-idempotent side effect; it cannot be undone from here and
-		// the customer is left to notice the duplicate themselves.
-		//
-		// The auth request just above is safe only by accident: its token check
-		// (empty( $response->data->token )) happens to catch the array. Nothing
-		// here did.
+		// an array every property read below is NULL, which would read as "this
+		// account has no app yet" and call app_create — registering a SECOND
+		// application on the customer's account for a domain that already has one,
+		// off a transient blip. That is an external, non-idempotent side effect; it
+		// cannot be undone from here and the customer is left to notice the
+		// duplicate themselves.
 		if ( ! is_object( $response ) ) {
 			$response = (object) [
 				'error' => __( 'We could not reach Cookie Compliance to list your sites. Please try again.', 'cookie-notice' )
@@ -2453,8 +2289,7 @@ class Cookie_Notice_Welcome_API {
 		// { success: false, status: 400, message: 'No apps found', i18n_msg: 'no_apps_found' }
 		// ( HTTP 200; Account API app.service.ts listApp ), not as an empty list. Read as
 		// fatal, such an account could never sign in from the plugin. That one answer is an
-		// empty list, and the app is created for this site below; any other message is
-		// still fatal.
+		// empty list; any other message is still fatal.
 		$no_apps = ! empty( $response->i18n_msg ) && $response->i18n_msg === 'no_apps_found' && empty( $response->data );
 
 		// errors?
@@ -2462,496 +2297,478 @@ class Cookie_Notice_Welcome_API {
 			$response->error = $response->message;
 			return $response;
 		}
+
+		// an answer that carries no list says nothing about the account's apps
+		if ( ! $no_apps && ! isset( $response->data ) )
+			return [ 'error' => esc_html__( 'Unexpected error occurred. Please try again later.', 'cookie-notice' ) ];
 		// ── End account with no apps ─────────────────────────────────────
 
-		$apps_list = [];
-		$app_exists = false;
+		$apps = [];
 
-		// multisite?
-		if ( is_multisite() ) {
-			switch_to_blog( 1 );
-			$site_title = get_bloginfo( 'name' );
-			$site_url = network_site_url();
-			$site_description = get_bloginfo( 'description' );
-			restore_current_blog();
-		} else {
-			$site_title = get_bloginfo( 'name' );
-			$site_url = get_home_url();
-			$site_description = get_bloginfo( 'description' );
+		foreach ( $no_apps ? [] : (array) $response->data as $row ) {
+			if ( is_object( $row ) && isset( $row->AppID ) && is_scalar( $row->AppID ) && (string) $row->AppID !== '' )
+				$apps[] = $row;
 		}
 
-		// apps added, check if current one exists
-		if ( ! empty( $response->data ) ) {
-			$apps_list = (array) $response->data;
-
-			// A sign-in that goes on from the owner's choice ( $pick ) takes the app they chose, so
-			// nothing here looks for a match.
-			if ( $pick === '' ) {
-				// normalize site URL once before the loop: lowercase, strip protocol, strip www, strip trailing slash
-				$site_normalized = strtolower( preg_replace( '/^www\./', '', trim( str_replace( [ 'http://', 'https://' ], '', $site_url ), '/' ) ) );
-
-				foreach ( $apps_list as $index => $app ) {
-					$app_domain = strtolower( preg_replace( '/^www\./', '', trim( str_replace( [ 'http://', 'https://' ], '', $app->DomainUrl ), '/' ) ) );
-
-					if ( $app_domain === $site_normalized ) {
-						$app_exists = $app;
-
-						break;
-					}
-				}
-			}
-		}
+		$site      = $this->sign_in_site( $network );
+		$matches   = $this->apps_for_site( $apps, $site['url'] );
+		$stored_id = (string) $cn->options['general']['app_id'];
 
 		// ── Begin app choice ─────────────────────────────────────────────
-		// The Account API keeps only the HOST of a domain ( https://example.com/blog is stored as
-		// example.com ) and allows one app per host, so for a site in a subfolder the exact match
-		// above never finds its app. The one app on this site's host is it ( see
-		// find_app_on_site_host() ): looked for BEFORE the owner is asked anything, and before
-		// app/add, which would only answer domain_url_already_exist.
-		//
-		// Then, when the account has apps and none is this site's, the owner chooses: one of them,
-		// or a new app for this site. Nothing is created and nothing stored until they do — the
-		// answer to ask is returned and the choice comes back as 'login_app', which runs this same
-		// method with $pick. An account with no app at all has nothing to choose from: the app is
-		// created below, as it always was.
-		if ( $pick === '' ) {
-			if ( ! $app_exists && $apps_list ) {
-				$host_app = $this->find_app_on_site_host( $apps_list, $site_url );
+		// Nothing is created and nothing stored until the owner answers: the question is returned and
+		// the answer comes back as 'login_app', which runs this same method with $pick. A new app is
+		// not made while one of the account's is on this site's address: one that a failed try created
+		// since the question was asked is offered instead of doubled.
+		if ( ( $pick === '' && ( $apps || $stored_id !== '' || ( $network && ! $cn->is_network_options() ) ) ) || ( $pick === self::LOGIN_NEW_APP && $matches ) )
+			return $this->begin_app_choice( $apps, $matches, $site['url'], $stored_id, $network );
 
-				if ( $host_app )
-					$app_exists = $host_app;
-				else {
-					$choice = $this->begin_app_choice( $apps_list, $site_url, $network );
+		$created = $pick === '' || $pick === self::LOGIN_NEW_APP;
+		$app     = null;
 
-					if ( $choice )
-						return $choice;
-				}
+		if ( $created ) {
+			// On a network too large to check, any app counts as shared and connect_app() refuses it to a
+			// site administrator. Said before an app nobody could connect is made on the account.
+			if ( $cn->is_network_shared_app( self::LOGIN_NEW_APP ) && ! $cn->can_write_at_scope( true ) )
+				return $this->nothing_changed( $cn->network_scope_denied_message() );
+
+			$params = [
+				'DomainName'	=> $site['title'],
+				'DomainUrl'		=> $site['url']
+			];
+
+			if ( ! empty( $site['description'] ) )
+				$params['DomainDescription'] = $site['description'];
+
+			$response = $this->request( 'app_create', $params );
+
+			// ── Begin app_create unreachable guard ───────────────────────
+			// It may have been created all the same: the next sign-in lists it.
+			if ( ! is_object( $response ) )
+				return $this->nothing_changed( __( 'We could not reach Cookie Compliance to create your app.', 'cookie-notice' ) );
+			// ── End app_create unreachable guard ─────────────────────────
+
+			// errors?
+			if ( ! empty( $response->message ) ) {
+				$response->error = $response->message;
+				return $response;
 			}
-		} elseif ( $pick !== self::LOGIN_NEW_APP ) {
+
+			$app = isset( $response->data ) ? $response->data : null;
+		} else {
 			// The chosen app must be on the account NOW ( the list was just read again ): an app
 			// that was removed since, or an id that never was, ends the sign-in. Its SecretKey is
 			// this row's, never one the browser could have carried.
-			foreach ( $apps_list as $app ) {
-				if ( is_object( $app ) && isset( $app->AppID ) && is_scalar( $app->AppID ) && (string) $app->AppID === $pick ) {
-					$app_exists = $app;
+			foreach ( $apps as $row ) {
+				if ( (string) $row->AppID === $pick ) {
+					$app = $row;
 
 					break;
 				}
 			}
 
-			if ( ! $app_exists )
+			if ( ! $app )
 				return [ 'error' => esc_html__( 'That app is no longer on your account. Please sign in again.', 'cookie-notice' ) ];
 		}
 		// ── End app choice ───────────────────────────────────────────────
 
-		// track whether this domain already existed before login
-		$app_was_preexisting = (bool) $app_exists;
-
-		// DEC-022: the app this request creates, if it creates one ('' otherwise). Set
-		// only inside the create branch below, from that create response — never for a
-		// domain that already had an app, and never from the stored credentials.
-		$created_app_id = '';
-
-		// if no app, create one ( no app on the account, or the owner chose a new one )
-		if ( ! $app_exists ) {
-			// create new app
-			$params = [
-				'DomainName'	=> $site_title,
-				'DomainUrl'		=> $site_url,
-			];
-
-			if ( ! empty( $site_description ) )
-				$params['DomainDescription'] = $site_description;
-
-			$response = $this->request( 'app_create', $params );
-
-			// errors?
-			if ( ! empty( $response->message ) ) {
-				$response->error = $response->message;
-				return $response;
-			}
-
-			$app_exists = $response->data;
-
-			if ( is_object( $response ) && empty( $response->error ) && ! empty( $response->data->AppID ) )
-				$created_app_id = (string) $response->data->AppID;
-		}
-
 		// check if we have the valid app data
-		if ( empty( $app_exists->AppID ) || empty( $app_exists->SecretKey ) ) {
-			$response = [ 'error' => esc_html__( 'Unexpected error occurred. Please try again later.', 'cookie-notice' ) ];
-			return $response;
-		}
+		if ( empty( $app->AppID ) || empty( $app->SecretKey ) )
+			return [ 'error' => esc_html__( 'Unexpected error occurred. Please try again later.', 'cookie-notice' ) ];
 
-		// DEC-022: a brand-new app starts on the New engine — straight after it is
-		// created, before the credentials are stored and before its first publish (see
-		// the register flow). Never fails the login.
-		if ( $created_app_id !== '' )
-			$this->start_new_app_on_v2( $created_app_id );
+		$app_id = (string) $app->AppID;
+
+		// DEC-022: a brand-new app starts on the New engine — straight after it is created and before
+		// its first publish. Only an app THIS request created, named by that create response: switching
+		// an existing one would move a live site's engine without its owner asking. Never fails the
+		// sign-in.
+		if ( $created )
+			$this->start_new_app_on_v2( $app_id );
 
 		// get subscriptions
-		$subscriptions = [];
-
 		$params = [
-			'AppID' => $app_exists->AppID
+			'AppID' => $app_id
 		];
 
 		$response = $this->request( 'get_subscriptions', $params );
 
 		// ── Begin get_subscriptions unreachable guard ────────────────────
-		// Same array-vs-object shape. Unguarded, the error check below reads NULL
-		// off the array and passes, (array) NULL yields [], and that empty list is
-		// written to the subscriptions transient for a FULL DAY — so the tier is
-		// resolved from nothing and stays resolved from nothing until the cache
-		// expires, long after the network recovered.
-		if ( ! is_object( $response ) ) {
-			$response = (object) [
-				'error' => __( 'We could not reach Cookie Compliance to read your plan. Please try again.', 'cookie-notice' )
-			];
-			return $response;
-		}
+		// An account with no plan is answered with an empty list. Anything that is not a list — no
+		// answer, an error, a refusal — is not "no plan": cached as one for a DAY, it would offer a
+		// paying customer the upgrade again.
+		if ( ! is_object( $response ) || ! empty( $response->error ) || ! isset( $response->data ) || ! is_array( $response->data ) )
+			return $this->nothing_changed( __( 'We could not read your plan from Cookie Compliance.', 'cookie-notice' ) );
 		// ── End get_subscriptions unreachable guard ──────────────────────
 
-		// errors?
-		if ( ! empty( $response->error ) ) {
-			return $response;
-		} else
-			$subscriptions = map_deep( (array) $response->data, [ $this, 'sanitize_preserve_bools' ] );
+		$subscriptions = map_deep( $response->data, [ $this, 'sanitize_preserve_bools' ] );
 
-		// set subscriptions data
-		if ( $network )
-			set_site_transient( 'cookie_notice_app_subscriptions', $subscriptions, DAY_IN_SECONDS );
+		// The app this site is connected to already, live in this scope. ( With the shared network
+		// settings off, a network connect moves every site, whatever app the network row still names. )
+		$status      = (array) Cookie_Notice_Store::get( 'cookie_notice_status', $cn->defaults['data'], $network );
+		$reconnected = $app_id === $stored_id && isset( $status['status'] ) && $status['status'] === 'active' && ( ! $network || $cn->is_network_options() );
+
+		if ( $reconnected )
+			$response = $this->reconnect_app( $app, $subscriptions, $network );
 		else
-			set_transient( 'cookie_notice_app_subscriptions', $subscriptions, DAY_IN_SECONDS );
+			$response = $this->connect_app( $app, $subscriptions, $stored_id, $created, $network, $network_confirmed );
 
-		// determine subscription tier:
-		// - pre-existing domain: preserve its current tier from WP options (Designer API is authoritative)
-		//   availablelicense reflects account-level available slots, NOT this domain's plan
-		//   If WP options were cleared (e.g. reset), fall back to API-side SubscriptionType
-		// - brand-new domain: always starts as 'basic' (free by default, payment upgrades it)
-		if ( $app_was_preexisting && $pick !== '' ) {
-			// The app the owner chose: its plan is what the ACCOUNT says about THAT app. The tier kept
-			// locally belongs to whatever app this site was connected to before.
-			$subscription_tier = ! empty( $app_exists->SubscriptionID ) ? 'pro' : 'basic';
-		} elseif ( $app_was_preexisting ) {
-			$existing_status = Cookie_Notice_Store::get( 'cookie_notice_status', $cn->defaults['data'], $network );
-
-			$subscription_tier = ! empty( $existing_status['subscription'] ) && in_array( $existing_status['subscription'], [ 'basic', 'pro' ], true )
-				? $existing_status['subscription']
-				: 'basic';
-
-			// WP options cleared but API knows the domain has a subscription — derive tier from API
-			if ( $subscription_tier === 'basic' && ! empty( $app_exists->SubscriptionID ) ) {
-				$subscription_tier = 'pro';
-			}
-		} else {
-			$subscription_tier = 'basic';
-		}
-
-		// update options: app ID and secret key. In memory first: request() signs the
-		// calls below with $cn->options['general']'s credentials. Stored as these keys
-		// only, over a fresh read of the row (update_general_option_keys()).
-		$previous_app_id = (string) $cn->options['general']['app_id'];
-
-		$credentials = [ 'app_id' => $app_exists->AppID, 'app_key' => $app_exists->SecretKey ] + ( $network ? [ 'global_override' => true ] : [] );
-
-		$cn->options['general'] = wp_parse_args( $credentials, $cn->options['general'] );
-
-		$cn->update_general_option_keys( $credentials, $network );
-
-		// Pre-existing domains already have their configuration in the Designer API.
-		// Only call quick_config for new domains to avoid overwriting existing
-		// regulations and settings with defaults.
-		//
-		// ── Begin login status seed ──────────────────────────────────────
-		// Seeded from what is STORED, not from the defaults, for the same reason
-		// the analytics path is: every write below persists the WHOLE
-		// cookie_notice_status row while this flow only knows about three of its
-		// fields, so a defaults seed silently reset widget_version and
-		// activation_datetime on a reconnect that touched neither.
-		$status_data = array_merge(
-			$cn->defaults['data'],
-			(array) Cookie_Notice_Store::get( 'cookie_notice_status', $cn->defaults['data'], $network )
-		);
-		$status_data['subscription'] = $subscription_tier;
-		// ── End login status seed ────────────────────────────────────────
-
-		// An app the owner chose that is NOT the one stored starts from the defaults instead: the
-		// stored row describes another app, and its widget_version would survive a config pull that
-		// fails ( the pull is what replaces it ), leaving this site on the wrong engine.
-		//
-		// Past this point the credentials ARE the new app's, so every way out that is not a finished
-		// sign-in has to leave the site not live on it ( park_switched_app() ), never on the stored
-		// row of the app it left.
-		$app_switched = $pick !== '' && (string) $app_exists->AppID !== $previous_app_id;
-
-		if ( $app_switched )
-			$status_data = array_merge( $cn->defaults['data'], [ 'subscription' => $subscription_tier ] );
-
-		if ( ! $app_was_preexisting ) {
-			// Apply pre-configure settings from transient (mirrors register flow).
-			// Transient is set by the configure wizard when the user hasn't yet connected.
-			$app_config = Cookie_Notice_Store::get_transient( 'cookie_notice_app_quick_config', $network );
-
-			// create quick config
-			$params = ! empty( $app_config ) && is_array( $app_config ) ? $app_config : [];
-
-			// cast arrays to objects
-			if ( $params ) {
-				$new_params = [];
-
-				foreach ( $params as $key => $array ) {
-					$object = new stdClass();
-
-					foreach ( $array as $subkey => $value ) {
-						$new_params[$key] = $object;
-						$new_params[$key]->{$subkey} = $value;
-					}
-				}
-
-				$params = $new_params;
-			}
-
-			$params['AppID']           = $app_exists->AppID;
-			$params['DefaultLanguage'] = 'en';
-
-			if ( ! array_key_exists( 'text', $params ) )
-				$params['text'] = new stdClass();
-
-			// The new app's privacy policy link: WordPress's privacy policy page, never an
-			// empty value (no key at all when WordPress has none).
-			$privacy_policy_url = (string) get_privacy_policy_url();
-
-			if ( $privacy_policy_url !== '' )
-				$params['text']->privacyPolicyUrl = $privacy_policy_url;
-
-			// add translations if needed
-			if ( $locale_code[0] !== 'en' )
-				$params['Languages'] = [ $locale_code[0] ];
-
-			$response = $this->request( 'quick_config', $this->with_base_posture( $params ) );
-
-			// ── Begin quick_config unreachable guard ─────────────────
-			// See the login unreachable guard below notify_app for why
-			// is_object() is the discriminator and why an unreachable platform
-			// must not write this row.
-			if ( ! is_object( $response ) ) {
-				if ( $app_switched ) {
-					$this->park_switched_app( $status_data, $network );
-
-					return $this->switched_app_not_loaded_reply();
-				}
-
-				$response = (object) [
-					'error' => __( 'We could not reach Cookie Compliance to finish setting up this site. Your settings are unchanged — please try again.', 'cookie-notice' )
-				];
-
-				return $response;
-			}
-			// ── End quick_config unreachable guard ───────────────────
-
-			if ( $response->status !== 200 ) {
-				$status_data['status'] = 'pending';
-
-				// update app status
-				if ( $network )
-					update_site_option( 'cookie_notice_status', $status_data );
-				else
-					update_option( 'cookie_notice_status', $status_data );
-
-				if ( $app_switched )
-					$this->clear_cached_app_config( $network );
-
-				// errors?
-				if ( ! empty( $response->error ) )
-					return $response;
-
-				// errors?
-				if ( ! empty( $response->message ) ) {
-					$response->error = $response->message;
-					return $response;
-				}
-			}
-		}
-
-		// Notify / activate the app (both new and pre-existing domains)
-		$params = [
-			'AppID' => $app_exists->AppID
-		];
-
-		$response = $this->request( 'notify_app', $params );
-
-		// ── Begin login unreachable guard ────────────────────────────────
-		// "The platform told us something" and "we could not reach the platform"
-		// are different answers and only the first may write this row.
-		//
-		// request() returns an ARRAY, ['error' => …], for BOTH a WP transport
-		// error and any text/html response — an nginx 502, a Cloudflare page, a
-		// WAF block. A real answer is the json_decode()d object. So is_object()
-		// is the discriminator, exactly as in get_app_config()'s last-known-good
-		// guard; `$response->status` and `empty( $response->error )` are not.
-		//
-		// Both read as a FAILURE on an array and then swallow it:
-		//
-		//   $response->status === 200   NULL === 200   false  -> else branch
-		//   empty( $response->error )   true                  -> no break
-		//
-		// so a blip wrote status='pending' over a healthy row AND fell through to
-		// the success return below, handing React subscriptions and a fresh nonce.
-		// The customer saw a successful reconnect; their site had just been
-		// downgraded to the legacy cookie bar — frontend.php gates the real widget
-		// on get_status() === 'active' — with no blocking and no consent records
-		// until the next successful pull, up to 12 hours later.
-		//
-		// This is the same defect as the config-pull P0, on the path a customer
-		// reaches when something is ALREADY wrong and they are trying to fix it.
-		//
-		// Not writing the row at all is the whole point: 'pending' is a claim
-		// about what the platform says, and here the platform said nothing.
-		if ( ! is_object( $response ) ) {
-			// A switch to another app is the exception: its credentials are already stored, so
-			// "unchanged" would be false, and the row still describes the app that was left.
-			if ( $app_switched ) {
-				$this->park_switched_app( $status_data, $network );
-
-				return $this->switched_app_not_loaded_reply();
-			}
-
-			$response = (object) [
-				'error' => __( 'We could not reach Cookie Compliance to activate this site. Your settings are unchanged — please try again.', 'cookie-notice' )
-			];
-
+		if ( ! is_bool( $response ) )
 			return $response;
-		}
-		// ── End login unreachable guard ──────────────────────────────────
 
-		// Idempotent: "App was already active" means the API app record is already Active
-		// (StatusID != Inactive). This happens when WP options were cleared but the API-side
-		// app persists from a prior login. Treat it as success — the app IS active.
-		$notify_already_active = ! empty( $response->message )
-			&& strpos( $response->message, 'already active' ) !== false;
+		// $response: the app's first publish is this sign-in's, so its laws are the platform's default
+		// and the setup also ticks the site language's.
+		$app_paid = $this->app_plan_is_paid( $app ) || ! empty( $app->SubscriptionID );
 
-		if ( $response->status === 200 || $notify_already_active ) {
-			$response = true;
-			$status_data['status'] = 'active';
-
-			// get activation timestamp: a switch to another app starts it over, the one in memory is
-			// the app that was left's
-			$timestamp = $app_switched ? 0 : $cn->get_cc_activation_datetime();
-
-			// update activation timestamp only for new cookie compliance activations
-			$status_data['activation_datetime'] = $timestamp === 0 ? time() : $timestamp;
-
-			// A switch is live only once its own config is pulled: until then the engine and the
-			// cached settings are not known, so the row is pending and the pull below makes it active.
-			if ( $app_switched )
-				$status_data['status'] = 'pending';
-
-			// update app status
-			if ( $network )
-				update_site_option( 'cookie_notice_status', $status_data );
-			else
-				update_option( 'cookie_notice_status', $status_data );
-
-			// the pull reads the activation time from memory: it has to be this row's
-			if ( $app_switched )
-				$cn->set_status_data();
-
-			// Sync config from Designer API for all domains (new + pre-existing)
-			// so the Protection tab shows current tracker data (#2130, #2186).
-			$pulled = $this->get_app_config( $app_exists->AppID, true, true );
-
-			// A pull that did not make the switched app active left the previous app's cached
-			// settings in place, and the site has not got the new app's.
-			if ( $app_switched && ( ! is_array( $pulled ) || ( $pulled['status'] ?? '' ) !== 'active' ) ) {
-				$this->clear_cached_app_config( $network );
-
-				return $this->switched_app_not_loaded_reply();
-			}
-		} else {
-			$status_data['status'] = 'pending';
-
-			// update app status
-			if ( $network )
-				update_site_option( 'cookie_notice_status', $status_data );
-			else
-				update_option( 'cookie_notice_status', $status_data );
-
-			if ( $app_switched )
-				$this->clear_cached_app_config( $network );
-
-			// errors?
-			if ( ! empty( $response->error ) )
-				return $response;
-
-			// errors?
-			if ( ! empty( $response->message ) ) {
-				$response->error = $response->message;
-				return $response;
-			}
-		}
-
-		// all ok, return subscriptions + fresh nonce
 		// A fresh nonce is generated here (after authentication completes) so React
 		// can use it for subsequent AJAX calls (e.g. use_license). The welcomeNonce
 		// in cnReactData was generated at page load, before login state changed —
 		// WP nonces are seeded by user identity so the original may no longer verify.
-		$response = (object) [];
-		$response->subscriptions = $subscriptions;
-		$response->fresh_nonce   = wp_create_nonce( 'cookie-notice-welcome' );
-
-		// Tell React whether this domain already has a subscription assigned
-		// so it can skip the LicenseSelectStep for already-subscribed domains.
-		$response->app_has_subscription = $app_was_preexisting && ! empty( $app_exists->SubscriptionID );
-
-		// The app this sign-in connected: the App ID just stored, so React's payment step can
-		// name it to the dashboard. The App ID is public (every page's widget script carries
-		// it); never add app_key or any other secret here.
-		$response->app_id = (string) $credentials['app_id'];
-
-		// Whether THIS sign-in created that app: its laws are then the platform's default, and
-		// React's setup also ticks the site language's.
-		$response->app_created = $created_app_id !== '';
-
-		return $response;
+		//
+		// app_id is public (every page's widget script carries it); never add app_key or any other
+		// secret here. app_paid: no screen may offer this app a payment. It is also true for an app
+		// that holds a licence whose plan does not read as paid: never charge on doubt.
+		return (object) [
+			'subscriptions'        => $subscriptions,
+			'fresh_nonce'          => wp_create_nonce( 'cookie-notice-welcome' ),
+			'app_has_subscription' => $app_paid,
+			'app_paid'             => $app_paid,
+			'app_id'               => $app_id,
+			'app_created'          => $response,
+			'reconnected'          => $reconnected
+		];
 	}
 
 	/**
-	 * A sign-in that moved the site to ANOTHER app did not finish: the credentials are the new
-	 * app's, so the site must not stay live on the row of the app it left. Writes the pending row
-	 * ( the 'App is not published yet' state: not live, and not claiming an engine or an
-	 * activation ) and drops the cached config of the app that was left.
+	 * RECONNECT: the owner proved, by signing in, that they own the app this site is connected to.
+	 * Only its key is replaced. The status, the cached config and the banner are not read, sent or
+	 * written, so nothing the platform answers here can take a live site off its banner.
 	 *
-	 * @param array $status_data The row seeded for the new app.
-	 * @param bool  $network     The sign-in's scope.
+	 * One exception: a paid app whose stored plan still says Free — a plan bought in the Admin Portal —
+	 * is set to Pro, so the owner is not offered the upgrade again. Only from a paid plan the account
+	 * names for this app, never from a licence id alone.
 	 *
-	 * @return void
+	 * @param object $app           The app's row, from the account's list.
+	 * @param array  $subscriptions The account's plans, already read.
+	 * @param bool   $network       Network scope.
+	 * @return false|object false: done, and the app was not first published here; an error object.
 	 */
-	private function park_switched_app( array $status_data, $network ) {
-		$status_data['status'] = 'pending';
+	private function reconnect_app( $app, array $subscriptions, $network ) {
+		$cn     = Cookie_Notice();
+		$app_id = (string) $app->AppID;
+
+		if ( ! $this->connection_unchanged( $app_id, $network, false ) )
+			return $this->nothing_changed( __( 'The connection of this site changed while you were signing in.', 'cookie-notice' ) );
+
+		$credentials = [ 'app_key' => $app->SecretKey ];
+
+		$cn->options['general'] = wp_parse_args( $credentials, $cn->options['general'] );
 
 		if ( $network )
-			update_site_option( 'cookie_notice_status', $status_data );
-		else
-			update_option( 'cookie_notice_status', $status_data );
+			$cn->network_options['general'] = wp_parse_args( $credentials, $cn->network_options['general'] );
 
-		$this->clear_cached_app_config( $network );
+		$cn->update_general_option_keys( $credentials, $network );
+
+		Cookie_Notice_Store::set_transient( 'cookie_notice_app_subscriptions', $subscriptions, DAY_IN_SECONDS, $network );
+
+		if ( $this->app_plan_is_paid( $app ) ) {
+			// over a fresh read of the row: another request may have changed it since this one started
+			if ( $network )
+				wp_cache_delete( get_current_network_id() . ':cookie_notice_status', 'site-options' );
+			else
+				wp_cache_delete( 'cookie_notice_status', 'options' );
+
+			$status = Cookie_Notice_Store::get( 'cookie_notice_status', [], $network );
+
+			if ( is_array( $status ) && isset( $status['subscription'] ) && $status['subscription'] === 'basic' ) {
+				$status['subscription'] = 'pro';
+
+				Cookie_Notice_Store::set( 'cookie_notice_status', $status, $network );
+			}
+		}
+
+		Cookie_Notice_Store::delete( self::KEY_REFUSED, $network );
+
+		// The usage pull writes the plan back from memory, so memory takes the row first.
+		$cn->set_status_data();
+
+		// Proves the new key at once: a refusal sets the flag again ( note_key_answer() ).
+		$this->get_app_analytics( $app_id, true );
+
+		return false;
 	}
 
 	/**
-	 * Drop the cached config pulled for the previous app: the blocking catalogue ( which also
-	 * carries the plan-grandfather flags ), the banner design and the regulations. Each is a cache
-	 * of the platform's answer that the next successful pull rewrites, and every reader treats
-	 * an absent row as 'not loaded yet', as on a site's first connection. The wizard's quick-config
-	 * transient is not one of them: it is the owner's own pre-connect choices.
+	 * PROVE, THEN SAVE: every choice that is not a reconnect, on a new site as on a connected one.
 	 *
-	 * @param bool $network The sign-in's scope.
+	 * The app must answer with a published banner config before anything is stored. That read needs no
+	 * key and changes nothing. An app that was never published gets its first publish here
+	 * ( quick_config publishes only an app that has no design ), and is read again. The row that says
+	 * the site is live is then written once, from that same answer.
 	 *
+	 * @param object $app               The app's row, from the account's list or its create reply.
+	 * @param array  $subscriptions     The account's plans, already read.
+	 * @param string $stored_id         The AppID stored in this scope ('' for none).
+	 * @param bool   $created           This request created the app.
+	 * @param bool   $network           Network scope.
+	 * @param bool   $network_confirmed The owner confirmed that every site of the network will use it.
+	 * @return bool|object Whether the app was first published here; an error object, nothing written.
+	 */
+	private function connect_app( $app, array $subscriptions, $stored_id, $created, $network, $network_confirmed ) {
+		$cn     = Cookie_Notice();
+		$app_id = (string) $app->AppID;
+
+		// The network's own app, from a site: request() refuses to publish it. Said before any call.
+		if ( $cn->is_network_shared_app( $app_id ) && ! $cn->can_write_at_scope( true ) )
+			return $this->nothing_changed( $cn->network_scope_denied_message() );
+
+		$seeded = $created;
+
+		if ( $seeded )
+			$this->seed_app_config( $app_id, $network );
+
+		$config = $this->published_banner_config( $app_id, $reply );
+
+		if ( $config === 'unpublished' ) {
+			$seeded = true;
+
+			$this->seed_app_config( $app_id, $network );
+
+			$config = $this->published_banner_config( $app_id, $reply );
+		}
+
+		if ( $config === 'unpublished' ) {
+			$error = $this->nothing_changed( __( 'Publish this app in the Admin Portal, then sign in again.', 'cookie-notice' ) );
+
+			$error->portal_url = $cn->get_url( 'host', '?utm_campaign=publish&utm_source=wordpress&utm_medium=link#/login' );
+
+			return $error;
+		}
+
+		if ( $config === 'missing' )
+			return $this->nothing_changed( __( 'Cookie Compliance no longer has this app.', 'cookie-notice' ) );
+
+		if ( ! is_object( $config ) || ! isset( $reply->data->BannerConfigJSON ) || ! is_object( $reply->data->BannerConfigJSON ) )
+			return $this->nothing_changed( __( 'We could not read this app\'s banner settings from Cookie Compliance.', 'cookie-notice' ) );
+
+		// Tell the platform the app is in use. No answer is tried once more, then left: the config above
+		// already proves the app serves a banner. An explicit refusal stops the sign-in.
+		$params = [
+			'AppID' => $app_id
+		];
+
+		$response = $this->request( 'notify_app', $params );
+
+		// ── Begin notify_app unreachable guard ───────────────────────────
+		if ( ! is_object( $response ) )
+			$response = $this->request( 'notify_app', $params );
+
+		if ( is_object( $response ) && ( ! isset( $response->status ) || $response->status !== 200 ) ) {
+			// Idempotent: "App was already active" means the platform's record is already Active, for
+			// an app that ran on another site or on this one before.
+			$message = isset( $response->message ) && is_string( $response->message ) ? $response->message : '';
+
+			if ( strpos( $message, 'already active' ) === false )
+				return $this->nothing_changed( $message !== '' ? $message : __( 'Cookie Compliance could not activate this app.', 'cookie-notice' ) );
+		}
+		// ── End notify_app unreachable guard ─────────────────────────────
+
+		if ( ! $this->connection_unchanged( $stored_id, $network, $network_confirmed ) )
+			return $this->nothing_changed( __( 'The connection of this site changed while you were signing in.', 'cookie-notice' ) );
+
+		// From here on nothing can fail but the site itself. The caches of the platform's answer for
+		// the app that was left go with its credentials; get_app_config() writes this app's.
+		$credentials = [ 'app_id' => $app_id, 'app_key' => $app->SecretKey ] + ( $network ? [ 'global_override' => true ] : [] );
+		$previous    = [ $cn->options['general'], $cn->network_options ];
+		$cached      = [];
+
+		$cn->update_general_option_keys( $credentials, $network );
+
+		$cn->options['general'] = wp_parse_args( $credentials, $cn->options['general'] );
+
+		if ( $network )
+			$cn->network_options['general'] = wp_parse_args( $credentials, $cn->network_options['general'] );
+
+		if ( $app_id !== $stored_id ) {
+			foreach ( [ 'cookie_notice_app_blocking', 'cookie_notice_app_design', 'cookie_notice_app_regulations', 'cookie_notice_app_languages' ] as $key ) {
+				$cached[ $key ] = Cookie_Notice_Store::get( $key, null, $network );
+
+				Cookie_Notice_Store::delete( $key, $network );
+			}
+
+			// The stored row still describes the app that was left, and stays until the one write below:
+			// its activation time and its engine must not become this app's.
+			$cn->reset_status_data();
+
+			if ( ! property_exists( $reply->data, 'WidgetVersion' ) )
+				$reply->data->WidgetVersion = null;
+		}
+
+		$status = $this->get_app_config( $app_id, true, true, $reply );
+
+		// Its early exits return nothing. None is expected here, but "connected" is only said of a row
+		// that says so: put back what was there.
+		if ( ! is_array( $status ) || ! isset( $status['status'] ) || $status['status'] !== 'active' ) {
+			$cn->update_general_option_keys( array_intersect_key( ( $network ? $previous[1]['general'] : $previous[0] ) + $cn->defaults['general'], $credentials ), $network );
+
+			list( $cn->options['general'], $cn->network_options ) = $previous;
+
+			foreach ( $cached as $key => $value ) {
+				if ( $value !== null )
+					Cookie_Notice_Store::set( $key, $value, $network, $key === 'cookie_notice_app_regulations' ? null : false );
+			}
+
+			$cn->set_status_data();
+
+			return $this->nothing_changed( __( 'This site could not take the app\'s banner settings.', 'cookie-notice' ) );
+		}
+
+		Cookie_Notice_Store::set_transient( 'cookie_notice_app_subscriptions', $subscriptions, DAY_IN_SECONDS, $network );
+		Cookie_Notice_Store::delete( self::KEY_REFUSED, $network );
+
+		return $seeded;
+	}
+
+	/**
+	 * An app's first design and its publish: the choices made in the setup step before connecting,
+	 * WordPress's privacy policy page and the site's language and Autoblocking.
+	 *
+	 * The answer is not returned on purpose: a timeout may have published all the same, and an app
+	 * that has a design already is answered 200 without a publish. Only reading the published config
+	 * says what happened.
+	 *
+	 * @param string $app_id  The app.
+	 * @param bool   $network Network scope.
 	 * @return void
 	 */
-	private function clear_cached_app_config( $network ) {
-		foreach ( [ 'cookie_notice_app_blocking', 'cookie_notice_app_design', 'cookie_notice_app_regulations' ] as $key )
-			Cookie_Notice_Store::delete( $key, $network );
+	private function seed_app_config( $app_id, $network ) {
+		$locale_code = explode( '_', get_locale() );
+
+		// Set by the configure wizard when the user hasn't yet connected.
+		$app_config = Cookie_Notice_Store::get_transient( 'cookie_notice_app_quick_config', $network );
+		$params     = [];
+
+		// cast arrays to objects
+		foreach ( is_array( $app_config ) ? $app_config : [] as $key => $array ) {
+			if ( $array )
+				$params[ $key ] = (object) $array;
+		}
+
+		$params['AppID']           = $app_id;
+		$params['DefaultLanguage'] = 'en'; // @todo When multiple default languages are supported
+
+		if ( ! array_key_exists( 'text', $params ) )
+			$params['text'] = new stdClass();
+
+		// The new app's privacy policy link: WordPress's privacy policy page, never an
+		// empty value (no key at all when WordPress has none).
+		$privacy_policy_url = (string) get_privacy_policy_url();
+
+		if ( $privacy_policy_url !== '' )
+			$params['text']->privacyPolicyUrl = $privacy_policy_url;
+
+		// add translations if needed
+		if ( $locale_code[0] !== 'en' )
+			$params['Languages'] = [ $locale_code[0] ];
+
+		$this->request( 'quick_config', $this->with_base_posture( $params ) );
+	}
+
+	/**
+	 * Is the site still connected as it was when the owner was asked ( the row read fresh )?
+	 *
+	 * The calls of a sign-in can take minutes. A key must not go next to another app's id, and a
+	 * network connect must not switch the shared settings on for every site unconfirmed.
+	 *
+	 * @param string $stored_id         The AppID this sign-in started from ('' for none).
+	 * @param bool   $network           Network scope.
+	 * @param bool   $network_confirmed The owner confirmed that every site of the network will use the app.
+	 * @return bool
+	 */
+	private function connection_unchanged( $stored_id, $network, $network_confirmed ) {
+		Cookie_Notice()->drop_cached_general_options( $network );
+
+		$row = (array) Cookie_Notice_Store::get( 'cookie_notice_options', [], $network );
+
+		return ( isset( $row['app_id'] ) ? (string) $row['app_id'] : '' ) === $stored_id && ( ! $network || $network_confirmed || ! empty( $row['global_override'] ) );
+	}
+
+	/**
+	 * A sign-in that stopped before anything was written here.
+	 *
+	 * @param string $reason Why, as a sentence.
+	 * @return object
+	 */
+	private function nothing_changed( $reason ) {
+		return (object) [
+			'error' => $reason . ' ' . __( 'Nothing changed on this site.', 'cookie-notice' )
+		];
+	}
+
+	/**
+	 * Does the account's own row for this app name a paid plan? The rule the live banner uses
+	 * ( designer-api userDesignLive.controller.ts ): any plan that is not 'free'.
+	 *
+	 * @param object $app A row of the account's app list.
+	 * @return bool
+	 */
+	private function app_plan_is_paid( $app ) {
+		return isset( $app->SubscriptionType ) && is_string( $app->SubscriptionType ) && ! in_array( strtolower( trim( $app->SubscriptionType ) ), [ '', 'free' ], true );
+	}
+
+	/**
+	 * The site this sign-in connects. The Network Admin: the network's main site. Everywhere else the
+	 * site the admin is on, which may have its own domain.
+	 *
+	 * @param bool $network Network scope.
+	 * @return array { url, title, description }
+	 */
+	private function sign_in_site( $network ) {
+		if ( $network )
+			switch_to_blog( 1 );
+
+		$site = [
+			'url'			=> $network ? network_site_url() : get_home_url(),
+			'title'			=> get_bloginfo( 'name' ),
+			'description'	=> get_bloginfo( 'description' )
+		];
+
+		if ( $network )
+			restore_current_blog();
+
+		return $site;
+	}
+
+	/**
+	 * The account's apps on this site's address: an exact match of the domain ( ignoring the scheme,
+	 * www. and case ), else the one app on the site's host.
+	 *
+	 * The second is for a site in a subfolder: the Account API keeps only the HOST of a domain
+	 * ( https://example.com/blog is stored as example.com ) and allows one app per host.
+	 *
+	 * @param array  $apps     Rows of the app list.
+	 * @param string $site_url This site's home URL.
+	 * @return array
+	 */
+	private function apps_for_site( array $apps, $site_url ) {
+		$normalize = function ( $url ) {
+			return strtolower( preg_replace( '/^www\./', '', trim( str_replace( [ 'http://', 'https://' ], '', $url ), '/' ) ) );
+		};
+
+		$site    = $normalize( $site_url );
+		$matches = [];
+
+		foreach ( $apps as $app ) {
+			if ( isset( $app->DomainUrl ) && is_string( $app->DomainUrl ) && $normalize( $app->DomainUrl ) === $site )
+				$matches[] = $app;
+		}
+
+		if ( ! $matches ) {
+			$host_app = $this->find_app_on_site_host( $apps, $site_url );
+
+			if ( $host_app )
+				$matches[] = $host_app;
+		}
+
+		return $matches;
 	}
 
 	/**
@@ -2973,17 +2790,6 @@ class Cookie_Notice_Welcome_API {
 			$blocking['lastUpdated'] = '';
 			Cookie_Notice_Store::set( 'cookie_notice_app_blocking', $blocking, $network );
 		}
-	}
-
-	/**
-	 * The reply when the site now uses the chosen app but its config has not come in.
-	 *
-	 * @return object
-	 */
-	private function switched_app_not_loaded_reply() {
-		return (object) [
-			'error' => __( 'Your site now uses that app, but its banner settings have not loaded yet. Reopen this page, or use Pull latest settings, to try again.', 'cookie-notice' )
-		];
 	}
 
 	/**
@@ -3852,7 +3658,43 @@ class Cookie_Notice_Welcome_API {
 			}
 		}
 
+		if ( isset( $api_args['headers']['app-secret-key'] ) )
+			$this->note_key_answer( (string) $api_args['headers']['app-id'], (string) $api_args['headers']['app-secret-key'], $result );
+
 		return $result;
+	}
+
+	/**
+	 * Remember that the platform refused this site's STORED App ID and App Secret Key, or that it took
+	 * them again. Cookie_Notice::reconnect_due() asks the owner to sign in while it is remembered;
+	 * nothing else reads it, and it changes nothing else: the banner needs no key.
+	 *
+	 * Every call that sends the key comes through here ( request() ). Not counted: a pair that is not
+	 * the stored one ( a key being tried in a form ), an empty one, and any reply that says nothing about
+	 * the key ( no answer, an error page, a rate limit ). Only a hash of the key is kept, so the flag
+	 * names the key that was refused and stops counting when another is stored. Kept in the scope the
+	 * credentials were read from.
+	 *
+	 * @param string $app_id  The App ID the call sent.
+	 * @param string $app_key The App Secret Key the call sent.
+	 * @param mixed  $result  The platform's reply.
+	 * @return void
+	 */
+	private function note_key_answer( $app_id, $app_key, $result ) {
+		$cn = Cookie_Notice();
+
+		if ( $app_id === '' || $app_key === '' || $app_id !== (string) $cn->options['general']['app_id'] || $app_key !== (string) $cn->options['general']['app_key'] )
+			return;
+
+		$network = $cn->is_network_admin() || $cn->is_network_options();
+		$flag    = Cookie_Notice_Store::get( self::KEY_REFUSED, [], $network );
+		$refused = [ 'app_id' => $app_id, 'key_hash' => hash( 'sha256', $app_key ) ];
+
+		if ( $this->app_key_was_refused( $result ) ) {
+			if ( $flag !== $refused )
+				Cookie_Notice_Store::set( self::KEY_REFUSED, $refused, $network, false );
+		} elseif ( $flag === $refused && is_object( $result ) && isset( $result->status ) && $result->status === 200 )
+			Cookie_Notice_Store::delete( self::KEY_REFUSED, $network );
 	}
 
 	/**
@@ -3985,8 +3827,11 @@ class Cookie_Notice_Welcome_API {
 			);
 		}
 		// ── End consent-log unreachable guard ────────────────────────────────
+		// the key was refused: say what to do about it
+		if ( $this->app_key_was_refused( $result ) )
+			$result = $cn->key_refused_message();
 		// message?
-		if ( ! empty( $result->message ) )
+		elseif ( ! empty( $result->message ) )
 			$result = $result->message;
 		// error?
 		elseif ( ! empty( $result->error ) )
@@ -4050,8 +3895,11 @@ class Cookie_Notice_Welcome_API {
 			);
 		}
 		// ── End consent-log unreachable guard ────────────────────────────────
+		// the key was refused: say what to do about it
+		if ( $this->app_key_was_refused( $result ) )
+			$result = $cn->key_refused_message();
 		// message?
-		if ( ! empty( $result->message ) )
+		elseif ( ! empty( $result->message ) )
 			$result = $result->message;
 		// error?
 		elseif ( ! empty( $result->error ) )
@@ -5066,9 +4914,11 @@ class Cookie_Notice_Welcome_API {
 	 *
 	 * Side-effect free: get_app_config() is not used, because it writes the options and
 	 * returns nothing for some network scopes. The laws save (configure) reads it first, to
-	 * know the laws the Admin Portal has now.
+	 * know the laws the Admin Portal has now; a sign-in reads it to prove an app before it stores it.
 	 *
 	 * @param string $app_id
+	 * @param mixed  $response Set to the platform's whole reply, for a caller that applies it.
+	 * @param array  $options  See request().
 	 *
 	 * @return object|string|false the config (an empty object when the live record has none);
 	 *                             'unpublished': the app was never published ('App is not
@@ -5077,8 +4927,8 @@ class Cookie_Notice_Welcome_API {
 	 *                             false: no answer to judge by — a transport error or an HTML page
 	 *                             (request()'s arrays), a body that is not JSON, or any other error.
 	 */
-	private function published_banner_config( $app_id ) {
-		$response = $this->request( 'get_config', [ 'AppID' => $app_id ] );
+	private function published_banner_config( $app_id, &$response = null, array $options = [] ) {
+		$response = $this->request( 'get_config', [ 'AppID' => $app_id ], $options );
 
 		if ( ! is_object( $response ) )
 			return false;
@@ -5257,10 +5107,13 @@ class Cookie_Notice_Welcome_API {
 	 * @param string $app_id
 	 * @param bool $force_update
 	 * @param bool $force_action
+	 * @param object|null $prefetched The platform's get_config reply for $app_id, already read ( a sign-in
+	 *                                applies the very reply that proved the app ). LAST and optional: this
+	 *                                method is also a cron callback.
 	 *
 	 * @return void|array
 	 */
-	public function get_app_config( $app_id = '', $force_update = false, $force_action = true ) {
+	public function get_app_config( $app_id = '', $force_update = false, $force_action = true, $prefetched = null ) {
 		// get main instance
 		$cn = Cookie_Notice();
 
@@ -5362,7 +5215,7 @@ class Cookie_Notice_Welcome_API {
 		}
 
 		// get config
-		$response = $this->request(
+		$response = $prefetched !== null ? $prefetched : $this->request(
 			'get_config',
 			[
 				'AppID' => $app_id

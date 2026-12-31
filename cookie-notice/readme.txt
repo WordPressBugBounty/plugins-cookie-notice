@@ -4,7 +4,7 @@ Tags: gdpr, compliance, cookies, privacy, google consent mode
 Requires at least: 4.9.6
 Requires PHP: 7.4
 Tested up to: 7.1.5
-Stable tag: 3.1.27
+Stable tag: 3.1.28
 License: MIT License
 License URI: http://opensource.org/licenses/MIT
 
@@ -173,6 +173,13 @@ Yes. Point an MCP-capable assistant (Claude Code, Cursor, and others) at https:/
 5. Cookie Compliance for WordPress — Cookie Consent tab in Banner Only mode, before connecting
 
 == Changelog ==
+
+= 3.1.28 =
+* New: Signing in from the plugin now lets you choose which app this website uses.
+* New: If your App Secret Key is no longer accepted, a notice asks you to sign in again. Your banner and consent records are not affected.
+* Fix: On a connected website, a sign-in that cannot be completed no longer changes the connection.
+* Fix: On a website with an active paid plan, the plugin now stops a second payment before you are charged.
+* Tweak: On a multisite network, the plugin now asks you to confirm before it connects every site to one app.
 
 = 3.1.27 =
 * New: When changes made in the Admin Portal are waiting to be published, your plugin changes to laws, consent signals, banner style, languages and Autoblocking wait with them. A notice lets you review them there or publish everything at once.

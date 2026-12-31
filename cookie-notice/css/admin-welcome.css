@@ -2102,35 +2102,57 @@
 	text-align: center;
 }
 
-/* Sign-in: which app should this site use ( none of the account's apps is this site's ) */
+/* Sign-in: which app should this site use */
 .cn-login-app-list {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
 	margin: 0 0 12px;
 }
-.cn-login-app-option {
+/* over ".cn-welcome-wrap form label", which makes every label a block */
+.cn-welcome-wrap form .cn-login-app-option {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: baseline;
+	position: relative;
+	align-items: center;
 	gap: 4px 10px;
+	margin: 0;
 	padding: 10px 14px;
-	border: 1px solid #dcdcde;
+	padding-inline-start: 48px;
+	border: 1px solid #86868f;
 	border-radius: 6px;
 	cursor: pointer;
 	overflow-wrap: anywhere;
 }
+.cn-login-app-option input {
+	position: absolute;
+	top: 12px;
+	inset-inline-start: 14px;
+}
 .cn-login-app-name {
 	font-weight: 600;
 }
+/* the sidebar is dark: grey text would not be readable */
 .cn-login-app-domain,
-.cn-login-app-badge,
 .cn-login-app-note {
 	font-size: 12px;
-	color: #6b7280;
+	color: inherit;
 }
 .cn-login-app-badge {
+	font-size: 12px;
+	color: #50575e;
 	background: #f6f7f7;
 	border-radius: 10px;
 	padding: 1px 8px;
+	white-space: nowrap;
+}
+.cn-login-app-missing,
+.cn-login-app-network {
+	margin: 0 0 12px;
+}
+.cn-login-app-missing {
+	padding: 10px 14px;
+	border: 1px solid #dba617;
+	border-radius: 6px;
+	overflow-wrap: anywhere;
 }

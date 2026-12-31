@@ -251,6 +251,14 @@
 			form.find( '.cn-form-feedback' ).html( '<p class="cn-error">' + message + '</p>' ).removeClass( 'cn-hidden' );
 		}
 
+		// a reply's error; when the fix is in the Admin Portal, with the link to it
+		var cnDisplayReplyError = function( response, form ) {
+			cnDisplayError( response.error, form );
+
+			if ( response.portal_url )
+				form.find( '.cn-form-feedback .cn-error' ).append( ' ', $( '<a target="_blank" rel="noopener noreferrer"></a>' ).attr( 'href', response.portal_url ).text( cnWelcomeArgs.openPortal ) );
+		};
+
 		// keep the message and the other plans, take card and PayPal away
 		var cnPaymentLock = function( message ) {
 			var form = $( 'form.cn-form[data-action="payment"]' );
@@ -567,65 +575,99 @@
 			cnLoginCodeBack();
 		} );
 
-		// Which app to use: the account has apps and none is this site's. Nothing is chosen for the
-		// visitor ( no option starts selected ). Names and domains are the account's text: they are set
-		// with .text() and .val(), never as markup.
+		// Which app is this site: asked on every sign-in of an account with apps. The server says which
+		// option to start on ( the app connected now, else the one on this site's address, else none ).
+		// Names and domains are the account's text: they are set with .text() and .val(), never as markup.
 		var cnLoginAppForm = function() {
 			return $( 'form.cn-form[data-action="login_app"]' );
 		};
 
-		// back to the password form, with the reason if there is one
-		var cnLoginAppBack = function( message ) {
+		// back to the password form, with the server's reason if there is one. A sign-up made its account
+		// already, so from there it is the sign-in screen.
+		var cnLoginAppBack = function( response ) {
 			var loginForm = $( 'form.cn-form[data-action="login"]' );
+
+			if ( loginForm.length === 0 ) {
+				$( document ).one( 'screen-loaded', function() {
+					if ( response )
+						cnDisplayReplyError( response, $( 'form.cn-form[data-action="login"]' ) );
+				} );
+
+				cnWelcomeScreen( $( '<a data-screen="login"></a>' ) );
+
+				return;
+			}
 
 			cnLoginAppForm().hide().find( '.cn-login-app-list' ).empty();
 			loginForm.show();
 
-			if ( message )
-				cnDisplayError( message, loginForm );
+			if ( response )
+				cnDisplayReplyError( response, loginForm );
 		};
 
-		// the server asked: turn the sign-in into the question
+		// the note is about taking over another app's settings: not for a new app, nor the connected one
+		var cnLoginAppNote = function( form ) {
+			var chosen = form.find( 'input[name="app_id"]:checked' ).val();
+
+			form.find( '.cn-login-app-note' ).toggle( !! chosen && chosen !== '__new__' && chosen !== form.data( 'cnCurrent' ) );
+		};
+
+		// the server asked: turn the sign-in ( or sign-up ) into the question
 		var cnLoginAppShow = function( reply ) {
 			var form = cnLoginAppForm();
 			var list = form.find( '.cn-login-app-list' ).empty();
-			var addOption = function( id, name, domain, current ) {
+			var addOption = function( id, name, domain, badges ) {
 				var label = $( '<label class="cn-login-app-option"></label>' );
 
-				label.append( $( '<input type="radio" name="app_id">' ).val( id ) );
+				label.append( $( '<input type="radio" name="app_id">' ).val( id ).prop( 'checked', id === reply.selected ) );
 				label.append( $( '<span class="cn-login-app-name"></span>' ).text( name ) );
 
 				if ( domain )
 					label.append( $( '<span class="cn-login-app-domain"></span>' ).text( domain ) );
 
-				if ( current )
-					label.append( $( '<span class="cn-login-app-badge"></span>' ).text( form.attr( 'data-current-label' ) ) );
+				$.each( badges, function( i, badge ) {
+					label.append( $( '<span class="cn-login-app-badge"></span>' ).text( form.attr( badge ) ) );
+				} );
 
 				list.append( label );
 			};
 
 			$.each( $.isArray( reply.apps ) ? reply.apps : [], function( i, app ) {
 				var name = app.name || app.domain || app.id;
+				var badges = [ app.paid ? 'data-paid-label' : 'data-free-label' ];
 
-				addOption( app.id, name, app.domain && app.domain !== app.name ? app.domain : '', app.id === reply.current_app_id );
+				if ( app.id === reply.current_app_id )
+					badges.push( 'data-current-label' );
+
+				addOption( app.id, name, app.domain && app.domain !== app.name ? app.domain : '', badges );
 			} );
 
-			addOption( '__new__', form.attr( 'data-new-label' ), '', false );
+			if ( reply.can_create )
+				addOption( '__new__', form.attr( 'data-new-label' ), '', [] );
 
+			form.data( { cnCurrent: reply.current_app_id, cnCanCreate: reply.can_create } );
 			form.find( '.cn-app-site' ).text( reply.site_domain || '' );
-			form.find( '.cn-login-app-note' ).show();
+			form.find( '.cn-app-current' ).text( reply.current_app_id || '' );
+			form.find( '.cn-login-app-hint' ).toggle( ! reply.current_missing );
+			form.find( '.cn-login-app-missing' ).toggle( !! reply.current_missing );
+			form.find( '.cn-login-app-network' ).toggle( !! reply.network_confirm ).find( 'input' ).prop( 'checked', false );
+			// another app is the way out only when the account that has this one is not at hand
+			form.find( '.cn-screen-button' ).toggleClass( 'cn-btn-outline', !! reply.current_missing );
 			form.find( '.cn-form-feedback' ).addClass( 'cn-hidden' );
+			form.find( '.cn-login-app-note' ).text( function() {
+				return $( this ).attr( reply.network ? 'data-network-note' : 'data-site-note' );
+			} );
+			cnLoginAppNote( form );
 
 			clearInterval( cnLoginCode.timer );
 
-			$( 'form.cn-form[data-action="login"]' ).hide().find( 'input[name="pass"]' ).val( '' );
+			$( 'form.cn-form[data-action="login"], form.cn-form[data-action="register"]' ).hide().find( 'input[type="password"]' ).val( '' );
 			cnLoginCodeForm().hide().find( 'input[name="code"]' ).val( '' );
 			form.show();
 		};
 
-		// the note is about an existing app's settings: not shown for a new one
 		$( document ).on( 'change', 'form.cn-login-app-form input[name="app_id"]', function() {
-			$( this ).closest( 'form' ).find( '.cn-login-app-note' ).toggle( $( this ).val() !== '__new__' );
+			cnLoginAppNote( $( this ).closest( 'form' ) );
 		} );
 
 		$( document ).on( 'click', '.cn-login-app-back', function( e ) {
@@ -759,9 +801,18 @@
 			if ( formAction === 'payment' && formData.plan === 'license' )
 				return result;
 
-			// the question about apps needs an answer: nothing is chosen for the visitor
-			if ( formAction === 'login_app' && ! formData.hasOwnProperty( 'app_id' ) ) {
-				cnDisplayError( $( form[0] ).attr( 'data-choose-message' ), $( form[0] ) );
+			// the question about apps needs an answer, and a network its confirmation
+			var appMessage = '';
+
+			if ( formAction === 'login_app' ) {
+				if ( ! formData.hasOwnProperty( 'app_id' ) )
+					appMessage = $( form[0] ).data( 'cnCanCreate' ) ? 'data-choose-message' : 'data-choose-listed-message';
+				else if ( $( form[0] ).find( '.cn-login-app-network' ).is( ':visible' ) && ! formData.hasOwnProperty( 'network_confirm' ) )
+					appMessage = 'data-confirm-message';
+			}
+
+			if ( appMessage ) {
+				cnDisplayError( $( form[0] ).attr( appMessage ), $( form[0] ) );
 
 				if ( $( e.target ).find( '.cn-spinner' ).length )
 					$( e.target ).find( '.cn-spinner' ).removeClass( 'spin' );
@@ -795,11 +846,12 @@
 					// the sign-in waiting for its code is gone: start again from the password
 					if ( formAction === 'login_code' && response.expired )
 						cnLoginCodeBack( response.error );
-					// the choice is used up whatever the answer was: start again from the password
-					else if ( formAction === 'login_app' )
-						cnLoginAppBack( response.error );
+					// the choice is used up unless the server says the question is still open: start
+					// again from the password
+					else if ( formAction === 'login_app' && ! response.choose_again )
+						cnLoginAppBack( response );
 					else
-						cnDisplayError( response.error, $( form[0] ) );
+						cnDisplayReplyError( response, $( form[0] ) );
 
 					return false;
 				// message
@@ -827,6 +879,14 @@
 						case 'login':
 						// register complete, go to success or billing
 						case 'register':
+							// Nothing to choose or pay for here: the app is on a paid plan, or it is the
+							// app this site had ( its upgrade is in the Admin Portal ). And the next
+							// screens open only for who may install plugins ( welcome_screen() ).
+							if ( response.app_paid || response.reconnected || ! cnWelcomeArgs.canInstall ) {
+								window.location.href = cnWelcomeArgs.settingsURL;
+								break;
+							}
+
 							// if there are any subscriptions
 							if ( response.hasOwnProperty( 'subscriptions' ) ) {
 								var subscriptions = response.subscriptions;
@@ -1157,7 +1217,7 @@
 
 		if ( modal ) {
 			$( "#cn-modal-trigger" ).modaal( {
-				content_source: cnWelcomeArgs.ajaxURL + '?action=cn_welcome_screen' + '&nonce=' + cnWelcomeArgs.nonce + '&screen=1',
+				content_source: cnWelcomeArgs.ajaxURL + '?action=cn_welcome_screen' + '&nonce=' + cnWelcomeArgs.nonce + '&screen=' + ( cnWelcomeArgs.reconnect ? 'reconnect' : '1' ),
 				type: 'ajax',
 				width: 1600,
 				custom_class: 'cn-modal',
@@ -1178,7 +1238,7 @@
 					if ( currentStep.length > 0 ) {
 						if ( $( currentStep[0] ).hasClass( 'cn-welcome-step-4' ) === true ) {
 							window.location.reload( true );
-						} else {
+						} else if ( ! cnWelcomeArgs.reconnect ) {
 							// user dismissed without completing — suppress future auto-open via ?welcome=1
 							$.post( cnWelcomeArgs.ajaxURL, {
 								action: 'cn_dismiss_welcome',
@@ -1295,8 +1355,9 @@
 
 		welcome = cnGetUrlParam( 'welcome' );
 
-		if ( welcome && ! cnWelcomeArgs.dismissed ) {
-			// modal — suppressed if user previously dismissed without completing
+		if ( cnWelcomeArgs.reconnect || ( welcome && ! cnWelcomeArgs.dismissed ) ) {
+			// modal — suppressed if user previously dismissed without completing, except the
+			// sign-in the reconnect notice opens
 			initModal();
 		}
 	} );
