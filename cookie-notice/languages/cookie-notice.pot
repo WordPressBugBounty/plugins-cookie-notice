@@ -2,7 +2,7 @@
 # This file is distributed under the MIT License.
 msgid ""
 msgstr ""
-"Project-Id-Version: Cookie Compliance for WordPress – Cookie Consent, GDPR & CCPA 3.1.28\n"
+"Project-Id-Version: Cookie Compliance for WordPress – Cookie Consent, GDPR & CCPA 3.1.29\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/cookie-notice\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -154,11 +154,11 @@ msgid "Dismiss"
 msgstr ""
 
 #: cookie-notice.php:2434
-msgid "Reconnect your site. Your banner and consent records are safe. Sign in again to see consent logs and save settings from WordPress."
+msgid "Reconnect your site. Your banner stays on. Sign in again to see consent logs and save settings from WordPress."
 msgstr ""
 
 #: cookie-notice.php:2447
-msgid "Your banner and consent records are safe, but this site must be reconnected to show consent logs. Please ask your network administrator (Super Admin) to sign in again from the Cookie Compliance screen."
+msgid "Your banner stays on, but this site must be reconnected to show consent logs. Please ask your network administrator (Super Admin) to sign in again from the Cookie Compliance screen."
 msgstr ""
 
 #: cookie-notice.php:2464
@@ -6077,6 +6077,7 @@ msgstr ""
 msgid "AI assistant"
 msgstr ""
 
+#: includes/settings.php:1026
 #: assets/react-admin/cn-admin-react.js
 msgid "Support"
 msgstr ""

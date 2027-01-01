@@ -2,7 +2,7 @@
 /*
 Plugin Name: Cookie Compliance for WordPress – Cookie Consent, GDPR & CCPA
 Description: Cookie Compliance for WordPress (formerly "Compliance by Hu-manity.co" / "Cookie Notice") — the WordPress component of Cookie Compliance, the consent management platform by Hu-manity.co. Cookie consent banner, pre-consent script blocking, Google Consent Mode v2, WP Consent API integration, and consent records for GDPR, CCPA and global data privacy laws.
-Version: 3.1.28
+Version: 3.1.29
 Author: Hu-manity.co
 Author URI: https://hu-manity.co/
 Plugin URI: https://cookie-compliance.co/
@@ -238,7 +238,7 @@ class Cookie_Notice {
 			'threshold_exceeded'	=> false,
 			'activation_datetime'	=> 0
 		],
-		'version'	=> '3.1.28'
+		'version'	=> '3.1.29'
 	];
 
 	/**
@@ -2431,7 +2431,7 @@ class Cookie_Notice {
 	 * @return string
 	 */
 	public function reconnect_message() {
-		return __( 'Reconnect your site. Your banner and consent records are safe. Sign in again to see consent logs and save settings from WordPress.', 'cookie-notice' );
+		return __( 'Reconnect your site. Your banner stays on. Sign in again to see consent logs and save settings from WordPress.', 'cookie-notice' );
 	}
 
 	/**
@@ -2444,7 +2444,7 @@ class Cookie_Notice {
 		if ( ! is_multisite() || $this->reconnect_due() )
 			return $this->reconnect_message();
 
-		return __( 'Your banner and consent records are safe, but this site must be reconnected to show consent logs. Please ask your network administrator (Super Admin) to sign in again from the Cookie Compliance screen.', 'cookie-notice' );
+		return __( 'Your banner stays on, but this site must be reconnected to show consent logs. Please ask your network administrator (Super Admin) to sign in again from the Cookie Compliance screen.', 'cookie-notice' );
 	}
 
 	/**

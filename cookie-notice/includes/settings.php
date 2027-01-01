@@ -942,6 +942,10 @@ class Cookie_Notice_Settings {
 		// get subscription
 		$subscription = $cn->get_subscription();
 
+		// the Admin Portal support page, as the new interface's footer links it
+		$app_id = (string) $cn->options['general']['app_id'];
+		$support_url = $cn->get_url( 'host', '/#/support' . ( $app_id !== '' ? '?app-id=' . rawurlencode( $app_id ) : '' ) );
+
 		echo '
 		<div class="cookie-notice-sidebar">' . $this->switch_to_react_card() . '
 			<div class="cookie-notice-credits">
@@ -1019,6 +1023,7 @@ class Cookie_Notice_Settings {
 						<span class="cn-toggle-body">' . esc_html__( 'Yes. Point an MCP-capable assistant (Claude Code, Cursor, and others) at the Cookie Compliance MCP server — no account is required to start. On WordPress, keep using this plugin for placement rather than pasting a snippet.', 'cookie-notice' ) . ' <a href="https://cookie-compliance.co/mcp/?utm_campaign=mcp+faq&utm_source=wordpress&utm_medium=textlink" target="_blank" rel="noopener noreferrer">https://cookie-compliance.co/mcp/</a></span>
 					</label>
 				</div>
+				<p><a href="' . esc_url( $support_url ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Support', 'cookie-notice' ) . '</a></p>
 			</div>';
 
 		echo '
